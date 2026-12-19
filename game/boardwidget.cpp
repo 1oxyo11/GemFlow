@@ -1,0 +1,539 @@
+#include "boardwidget.h"
+#include "gemboard.h"
+#include "scoremanager.h"
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QTimeLine>
+#include <QTimer>
+#include <cmath>
+
+namespace {
+// 棋盘素材 840x840 像素里实测 8x8 网格：第一条格线在 33px，格距 96.6px（33 + 8 * 96.6 ≈ 806）。
+// 存成比例，控件尺寸变化时格子跟着等比缩放
+constexpr qreal kGridStart = 33.0 / 840.0;
+constexpr qreal kGridPitch = 96.6 / 840.0;
+// 宝石画布画到格子边长的 90%（画布自带约 6% 透明留白），居中于格子，让网格线露出来
+constexpr qreal kGemScale = 0.9;
+
+// 动画时长（ms）：交换滑动 200、消除 180、单格下落 220、级联间隔 80、洗牌 640
+constexpr int kClearDuration = 180;
+constexpr int kFallPerCell = 220;
+constexpr int kCascadeGap = 80;
+constexpr int kShuffleDuration = 640;
+// 洗牌动画：途中最多缩小 35%，弧线最大横向偏移 0.22 个格距，边旋转 180° 边移动
+constexpr qreal kShuffleShrink = 0.35;
+constexpr qreal kShuffleArc = 0.22;
+constexpr qreal kShuffleSpinDeg = 180.0;
+constexpr qreal kPi = 3.14159265358979323846;
+
+// 线性插值 P(t) = P0 + (P1 - P0) * t：t=0 在起点，t=1 在终点
+// 这个插值函数主要是用在下面动画的
+QPointF interpolate(const QPointF &start, const QPointF &end, qreal t)
+{
+    return start + (end - start) * t;
+}
+}
+
+BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
+    : QWidget(parent)
+    , m_model(model)
+{
+    m_boardPix.load(":/ui/board.png");
+    m_gemPix[Red]    = QPixmap(":/gems/red.png");
+    m_gemPix[Orange] = QPixmap(":/gems/orange.png");
+    m_gemPix[Yellow] = QPixmap(":/gems/yellow.png");
+    m_gemPix[Green]  = QPixmap(":/gems/green.png");
+    m_gemPix[Blue]   = QPixmap(":/gems/blue.png");
+    m_gemPix[Purple] = QPixmap(":/gems/purple.png");
+
+
+    // 关于动画的具体实现，我们这里主要是用了一个视觉性的欺骗，我们的动画是不影响任何格子中的数据的，仅仅是动画
+    // 当这个交换动画结束之后，我们才真正的
+
+    // 交换动画时间轴：200ms，InOutCubic 缓动（两头慢中间快）；
+    // Qt 6 的 valueChanged(qreal) 直接发缓动好的 0~1 进度（和帧范围无关），拿去当插值系数；
+    // 时间轴只发进度和结束信号，宝石画在哪由 paintEvent 按 progress 插值算，不创建任何控件
+    m_swapTimeline = new QTimeLine(200, this);
+    m_swapTimeline->setEasingCurve(QEasingCurve::InOutCubic);
+    connect(m_swapTimeline, &QTimeLine::valueChanged, this, &BoardWidget::updateSwapAnimation);
+    connect(m_swapTimeline, &QTimeLine::finished, this, [this]() {
+        m_swapAnim.running = false;
+        // 恢复正常逐格绘制：移动中的宝石正好落在交换后的格子里，画面无缝衔接
+        update();
+        onSwapFinished();
+    });
+
+    // 消除动画时间轴：180ms，匹配的宝石原地缩小并淡出
+    m_clearTimeline = new QTimeLine(kClearDuration, this);
+    m_clearTimeline->setEasingCurve(QEasingCurve::OutQuad);
+    connect(m_clearTimeline, &QTimeLine::valueChanged, this, [this](qreal value) {
+        m_clearProgress = value;
+        update();
+    });
+    connect(m_clearTimeline, &QTimeLine::finished, this, &BoardWidget::onClearFinished);
+
+    // 下落动画时间轴：时长每次按本轮最大下落格数重设（单格 220ms）
+    m_fallTimeline = new QTimeLine(kFallPerCell, this);
+    connect(m_fallTimeline, &QTimeLine::valueChanged, this, [this](qreal value) {
+        m_fallProgress = value;
+        update();
+    });
+    connect(m_fallTimeline, &QTimeLine::finished, this, &BoardWidget::onFallFinished);
+
+    // 洗牌动画时间轴：640ms，InOutCubic 缓动，progress 驱动宝石缩放/旋转/弧线位移
+    m_shuffleTimeline = new QTimeLine(kShuffleDuration, this);
+    m_shuffleTimeline->setEasingCurve(QEasingCurve::InOutCubic);
+    connect(m_shuffleTimeline, &QTimeLine::valueChanged, this, [this](qreal value) {
+        m_shuffleProgress = value;
+        update();
+    });
+    connect(m_shuffleTimeline, &QTimeLine::finished, this, &BoardWidget::onShuffleFinished);
+}
+
+
+// 该函数主要是用来回溯
+void BoardWidget::resetForNewGame()
+{
+    // 重新开局可能发生在动画播到一半时（退出后重进关卡）：停掉时间轴，恢复初始状态
+    // 这个函数不止是用于上面的情况，在未来新增的特殊情况需要用到
+    m_swapTimeline->stop();
+    m_clearTimeline->stop();
+    m_fallTimeline->stop();
+    m_shuffleTimeline->stop();
+    m_swapAnim.running = false;
+    m_swapRevert = false;
+    m_clearCells.clear();
+    m_clearProgress = 0.0;
+    m_fallMoves.clear();
+    m_fallMaxDist = 1;
+    m_fallProgress = 0.0;
+    m_shuffleMoves.clear();
+    m_shuffleProgress = 0.0;
+    m_cascade = 0;
+    m_selRow = -1;
+    m_selCol = -1;
+    m_phase = Phase::Idle;
+    update();
+}
+
+void BoardWidget::setInputEnabled(bool enabled)
+{
+    m_inputEnabled = enabled;
+    if (!enabled)
+        setSelection(-1, -1);
+}
+
+bool BoardWidget::isBusy() const
+{
+    return m_phase != Phase::Idle;
+}
+
+// 格子 (row, col) 里宝石的绘制矩形（控件逻辑坐标）：宝石画布居中放在格子中央
+QRectF BoardWidget::cellRect(int row, int col) const
+{
+    const qreal pitchX = width() * kGridPitch;
+    const qreal pitchY = height() * kGridPitch;
+    const qreal x = width() * kGridStart + col * pitchX;
+    const qreal y = height() * kGridStart + row * pitchY;
+    const qreal gemW = pitchX * kGemScale;
+    const qreal gemH = pitchY * kGemScale;
+    return QRectF(x + (pitchX - gemW) / 2.0, y + (pitchY - gemH) / 2.0, gemW, gemH);
+}
+
+// paintEvent
+// 大部分的关于宝石的动画逻辑在这个里面
+void BoardWidget::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    // 底层：棋盘背景铺满控件
+    painter.drawPixmap(rect(), m_boardPix);
+
+    // 上层：按数据模型逐格画宝石，Empty 留空不画；
+    // 正在交换的格子交给交换动画画，正在消除的格子交给消除动画画，正在下落的格子交给下落动画画；
+    // 洗牌期间所有宝石都交给洗牌动画画，这里整层跳过
+    if (m_phase != Phase::Shuffling) {
+        for (int row = 0; row < GemBoard::ROWS; ++row) {
+            for (int col = 0; col < GemBoard::COLS; ++col) {
+                if (m_swapAnim.running
+                    && ((row == m_swapAnim.row1 && col == m_swapAnim.col1)
+                        || (row == m_swapAnim.row2 && col == m_swapAnim.col2)))
+                    continue;
+                if (m_phase == Phase::Clearing && isClearingCell(row, col))
+                    continue;
+                if (m_phase == Phase::Falling && isFallingCell(row, col))
+                    continue;
+                const GemType gem = m_model->at(row, col);
+                if (gem == Empty)
+                    continue;
+                const QPixmap &pix = m_gemPix[gem];
+                painter.drawPixmap(cellRect(row, col), pix, QRectF(pix.rect()));
+            }
+        }
+    }
+
+    // 交换动画：两颗宝石沿直线滑向对方格子。
+    // 数据在动画开始前已经换好：原 cell1 的宝石现在存在 cell2，沿 startPos1→endPos1 移动；原 cell2 的反之，
+    // 这样 t=1 时它们恰好落在正常绘制的位置上
+    if (m_swapAnim.running) {
+        const qreal t = m_swapAnim.progress;
+        const QSizeF gemSize = cellRect(0, 0).size();
+        auto drawMoving = [&](const QPointF &from, const QPointF &to, GemType gem) {
+            if (gem == Empty)
+                return;
+            const QPointF pos = interpolate(from, to, t);
+            const QPixmap &pix = m_gemPix[gem];
+            painter.drawPixmap(QRectF(pos, gemSize), pix, QRectF(pix.rect()));
+        };
+        const GemType fromCell1 = m_model->at(m_swapAnim.row2, m_swapAnim.col2);
+        const GemType fromCell2 = m_model->at(m_swapAnim.row1, m_swapAnim.col1);
+        drawMoving(m_swapAnim.startPos1, m_swapAnim.endPos1, fromCell1);
+        drawMoving(m_swapAnim.startPos2, m_swapAnim.endPos2, fromCell2);
+    }
+
+    // 消除动画：匹配到的宝石以格子中心为圆心缩小，同时淡出
+    if (m_phase == Phase::Clearing) {
+        const qreal scale = 1.0 - 0.6 * m_clearProgress;
+        painter.setOpacity(1.0 - m_clearProgress);
+        for (const CellPos &c : m_clearCells) {
+            const GemType gem = m_model->at(c.row, c.col);
+            if (gem == Empty)
+                continue;
+            const QRectF r = cellRect(c.row, c.col);
+            const QSizeF sz = r.size() * scale;
+            const QRectF small(r.center().x() - sz.width() / 2.0, r.center().y() - sz.height() / 2.0,
+                               sz.width(), sz.height());
+            const QPixmap &pix = m_gemPix[gem];
+            painter.drawPixmap(small, pix, QRectF(pix.rect()));
+        }
+        painter.setOpacity(1.0);
+    }
+
+    // 下落动画：宝石从起点行滑到终点行（数据已是落定后的位置）；
+    // 每颗宝石按自己的格数消耗 220ms×格数：短距离的先落定，长距离的继续往下追
+    if (m_phase == Phase::Falling) {
+        // 裁剪到网格内部，顶部新宝石从棋盘上方滑入时不会画到外框上
+        const QRectF grid(width() * kGridStart, height() * kGridStart,
+                          width() * kGridPitch * GemBoard::COLS, height() * kGridPitch * GemBoard::ROWS);
+        painter.save();
+        painter.setClipRect(grid);
+        for (const FallMove &m : m_fallMoves) {
+            const int dist = m.row - m.fromRow;
+            qreal t = qBound(0.0, m_fallProgress * m_fallMaxDist / dist, 1.0);
+            t = t * t; // 自由落体式加速
+            const QRectF from = cellRect(m.fromRow, m.col);
+            const QRectF to = cellRect(m.row, m.col);
+            const QRectF cur(from.x(), from.y() + (to.y() - from.y()) * t, to.width(), to.height());
+            const GemType gem = m_model->at(m.row, m.col);
+            const QPixmap &pix = m_gemPix[gem];
+            painter.drawPixmap(cur, pix, QRectF(pix.rect()));
+        }
+        painter.restore();
+    }
+
+    // 洗牌动画：每颗宝石从原格沿直线滑向新格，途中整体轻微缩小、绕自身中心旋转 180°，
+    // 并沿垂直于移动方向偏移一段弧线（相邻奇偶格方向相反，形成交错穿插）；p=1 时正好落回新格、大小角度复原
+    if (m_phase == Phase::Shuffling) {
+        const qreal p = m_shuffleProgress;
+        const qreal envelope = std::sin(p * kPi); // 0 → 1 → 0：中段缩得最小、弧线偏移最大
+        const qreal scale = 1.0 - kShuffleShrink * envelope;
+        const qreal pitchX = width() * kGridPitch;
+        for (const ShuffleMove &m : m_shuffleMoves) {
+            const GemType gem = m_model->at(m.row, m.col);
+            if (gem == Empty)
+                continue;
+            const QRectF from = cellRect(m.fromRow, m.fromCol);
+            const QRectF to = cellRect(m.row, m.col);
+            // 起点/终点都按目标格尺寸对齐，插值的是宝石左上角位置
+            QPointF pos = interpolate(from.topLeft(), to.topLeft(), p);
+            const QPointF delta = to.topLeft() - from.topLeft();
+            const qreal len = std::sqrt(delta.x() * delta.x() + delta.y() * delta.y());
+            if (len > 0.001) {
+                // 垂直方向单位向量 (dy, -dx) / len，乘 arc * spin 决定往哪边绕
+                pos += QPointF(delta.y() / len, -delta.x() / len) * (pitchX * kShuffleArc * envelope * m.spin);
+            }
+            const QRectF cur(pos, to.size());
+            const QPixmap &pix = m_gemPix[gem];
+            painter.save();
+            painter.translate(cur.center());
+            painter.rotate(kShuffleSpinDeg * p * m.spin);
+            painter.scale(scale, scale);
+            painter.drawPixmap(QPointF(-cur.width() / 2.0, -cur.height() / 2.0), pix, QRectF(pix.rect()));
+            painter.restore();
+        }
+    }
+
+    // 选中高亮：当前选中的宝石外圈画一层半透明暖色圆角框
+    // 主要是为了实现一个好的可视化
+    if (m_selRow >= 0) {
+        const QRectF r = cellRect(m_selRow, m_selCol).adjusted(-1.5, -1.5, 1.5, 1.5);
+        painter.setPen(QPen(QColor(226, 140, 20), 2.5));
+        painter.setBrush(QColor(255, 200, 70, 85));
+        painter.drawRoundedRect(r, 8, 8);
+    }
+}
+
+// 这个函数主要是辅助鼠标点击事件的，防止鼠标选中错误的宝石。
+bool BoardWidget::cellAt(const QPointF &pos, int &row, int &col) const
+{
+    // cellRect 的逆运算：先减掉网格起点，再除以格距得到带小数的格坐标，取整即行列
+    const qreal fx = (pos.x() - width() * kGridStart) / (width() * kGridPitch);
+    const qreal fy = (pos.y() - height() * kGridStart) / (height() * kGridPitch);
+    if (fx < 0 || fy < 0)
+        return false;
+    col = static_cast<int>(fx);
+    row = static_cast<int>(fy);
+    return row < GemBoard::ROWS && col < GemBoard::COLS;
+}
+
+bool BoardWidget::isClearingCell(int row, int col) const
+{
+    for (const CellPos &c : m_clearCells)
+        if (c.row == row && c.col == col)
+            return true;
+    return false;
+}
+
+bool BoardWidget::isFallingCell(int row, int col) const
+{
+    for (const FallMove &m : m_fallMoves)
+        if (m.row == row && m.col == col)
+            return true;
+    return false;
+}
+
+void BoardWidget::setSelection(int row, int col)
+{
+    m_selRow = row;
+    m_selCol = col;
+    update();
+}
+
+void BoardWidget::startSwapAnimation(int row1, int col1, int row2, int col2)
+{
+    m_phase = Phase::Swapping;
+    m_swapAnim.running = true;
+    m_swapAnim.row1 = row1;
+    m_swapAnim.col1 = col1;
+    m_swapAnim.row2 = row2;
+    m_swapAnim.col2 = col2;
+    // 起点/终点取宝石画布在各自格子里的左上角，滑到对面格子时和正常绘制的位置严丝合缝
+    m_swapAnim.startPos1 = cellRect(row1, col1).topLeft();
+    m_swapAnim.endPos1   = cellRect(row2, col2).topLeft();
+    m_swapAnim.startPos2 = m_swapAnim.endPos1;
+    m_swapAnim.endPos2   = m_swapAnim.startPos1;
+    m_swapAnim.progress  = 0.0;
+    m_swapTimeline->setCurrentTime(0);
+    m_swapTimeline->start();
+}
+
+void BoardWidget::updateSwapAnimation(qreal value)
+{
+    m_swapAnim.progress = value; // 注意别再除以帧范围：Qt 6 发出来的就是 0~1 进度
+    update(); // 每帧触发 paintEvent，按新进度重画移动中的宝石
+}
+
+void BoardWidget::onSwapFinished()
+{
+    if (m_swapRevert) {
+        // 无效交换已经滑回原位，本轮结束
+        m_swapRevert = false;
+        m_phase = Phase::Idle;
+        update();
+        emit boardIdle();
+        return;
+    }
+    // 玩家交换滑完：数据此时已是交换后的状态，扫描是否形成匹配
+    if (!MatchEngine::hasMatch(*m_model)) {
+        // 无效交换：数据换回去，再播一遍滑动动画让两颗宝石滑回原位
+        const int r1 = m_swapAnim.row1, c1 = m_swapAnim.col1;
+        const int r2 = m_swapAnim.row2, c2 = m_swapAnim.col2;
+        m_model->swapCells(r1, c1, r2, c2);
+        m_swapRevert = true;
+        startSwapAnimation(r1, c1, r2, c2);
+        return;
+    }
+    // 有效交换：先通知外部扣步数，再进入消除结算，级联轮数从 0 开始计
+    emit validSwap();
+    m_cascade = 0;
+    startClearPhase();
+}
+
+void BoardWidget::startClearPhase()
+{
+    const QVector<QVector<CellPos>> groups = MatchEngine::findGroups(*m_model);
+    if (groups.isEmpty()) {
+        m_phase = Phase::Idle;
+        update();
+        emit boardIdle();
+        return;
+    }
+    // 各匹配组互不重叠，直接顺次拼起来就是本轮要消除的全部格子
+    m_clearCells.clear();
+    for (const QVector<CellPos> &group : groups)
+        m_clearCells += group;
+    m_clearProgress = 0.0;
+    m_phase = Phase::Clearing;
+    // 计分：每组按颗数和形状取基础分（三消 300 / 四消 500 / 五消 800 / L·T 形 700 / 六连以上 1000 起），
+    // 本轮各基础分之和再乘连击倍率——m_cascade 在有效交换时清零，第 1 轮 = m_cascade+1 = 1 取 ×1.0，
+    // 级联第 2 轮 ×1.5、第 3 轮 ×2.0、第 4 轮 ×2.5、第 5 轮起 ×3.0；下一次玩家主动交换重新从 ×1.0 开始
+    int baseScore = 0;
+    for (const QVector<CellPos> &group : groups)
+        baseScore += ScoreManager::calculateMatchScore(group);
+    emit scored(ScoreManager::calculateComboScore(baseScore, m_cascade + 1));
+    m_clearTimeline->setCurrentTime(0);
+    m_clearTimeline->start();
+    update();
+}
+
+void BoardWidget::onClearFinished()
+{
+    // 消除动画播完才真正清空数据，再执行重力下落和顶部补充
+    MatchEngine::clearCells(*m_model, m_clearCells);
+    m_clearCells.clear();
+    m_fallMoves = MatchEngine::dropAndRefill(*m_model);
+    m_fallMaxDist = 1;
+    for (const FallMove &m : m_fallMoves)
+        m_fallMaxDist = qMax(m_fallMaxDist, m.row - m.fromRow);
+    m_fallProgress = 0.0;
+    m_phase = Phase::Falling;
+    // 整条时间轴时长 = 220ms × 最大下落格数；每颗宝石在 paintEvent 里按自己的格数提前落定
+    m_fallTimeline->setDuration(kFallPerCell * m_fallMaxDist);
+    m_fallTimeline->setCurrentTime(0);
+    m_fallTimeline->start();
+    update();
+}
+
+void BoardWidget::onFallFinished()
+{
+    m_fallMoves.clear();
+    ++m_cascade;
+    // 未到级联上限且还有匹配：隔 80ms 再扫描并播放下一轮消除（级联），间隔期间保持不接受点击
+    if (m_cascade < MatchEngine::kMaxCascade && MatchEngine::hasMatch(*m_model)) {
+        m_phase = Phase::CascadeDelay;
+        update();
+        QTimer::singleShot(kCascadeGap, this, [this]() {
+            if (m_phase == Phase::CascadeDelay)
+                startClearPhase();
+        });
+        return;
+    }
+    // 本次交换的级联全部结束（盘面稳定）：先通知外部"本回合结束"，由页面判断通关/失败
+    // （结算优先于洗牌：若页面判定已结束会调 setInputEnabled(false)，下面的死局检测自然被跳过）
+    emit turnFinished();
+    // 没到级联上限、输入未被禁用（步数未耗尽且未结算）时做死局检测，
+    // 盘面已稳定（无匹配）但没有任何可行交换 → 自动洗牌（不扣步数、不扣分）
+    if (m_cascade < MatchEngine::kMaxCascade && m_inputEnabled && !MatchEngine::hasPossibleMove(*m_model)) {
+        startShufflePhase();
+        return;
+    }
+    m_phase = Phase::Idle;
+    update();
+    emit boardIdle();
+}
+
+void BoardWidget::startShufflePhase()
+{
+    // 先按原盘面记录每种宝石各在哪些格子，再让引擎重排数据（数据先行，动画只负责把过程演出来）
+    QVector<CellPos> sources[6];
+    QVector<CellPos> oldCells;
+    for (int row = 0; row < GemBoard::ROWS; ++row) {
+        for (int col = 0; col < GemBoard::COLS; ++col) {
+            const GemType gem = m_model->at(row, col);
+            if (gem != Empty) {
+                sources[gem].push_back({row, col});
+                oldCells.push_back({row, col});
+            }
+        }
+    }
+    MatchEngine::shuffle(*m_model);
+
+    // 新盘面每个格子的宝石优先从原盘面一颗同色宝石的位置出发（数量守恒时同色一一配对）；
+    // 若引擎走了兜底重生成导致某种颜色变多，多出来的格子随便配一个还没用过的原格，保证动画不缺格
+    bool used[GemBoard::ROWS][GemBoard::COLS] = {};
+    QVector<CellPos> pendingTargets;
+    m_shuffleMoves.clear();
+    for (int row = 0; row < GemBoard::ROWS; ++row) {
+        for (int col = 0; col < GemBoard::COLS; ++col) {
+            const GemType gem = m_model->at(row, col);
+            if (gem == Empty)
+                continue;
+            if (sources[gem].isEmpty()) {
+                pendingTargets.push_back({row, col});
+                continue;
+            }
+            const CellPos from = sources[gem].takeLast();
+            used[from.row][from.col] = true;
+            const qreal spin = ((row + col) % 2 == 0) ? 1.0 : -1.0;
+            m_shuffleMoves.push_back({row, col, from.row, from.col, spin});
+        }
+    }
+    if (!pendingTargets.isEmpty()) {
+        QVector<CellPos> freeSources;
+        for (const CellPos &c : oldCells)
+            if (!used[c.row][c.col])
+                freeSources.push_back(c);
+        for (const CellPos &target : pendingTargets) {
+            const CellPos from = freeSources.isEmpty() ? target : freeSources.takeLast();
+            const qreal spin = ((target.row + target.col) % 2 == 0) ? 1.0 : -1.0;
+            m_shuffleMoves.push_back({target.row, target.col, from.row, from.col, spin});
+        }
+    }
+    m_shuffleProgress = 0.0;
+    m_phase = Phase::Shuffling;
+    m_shuffleTimeline->setCurrentTime(0);
+    m_shuffleTimeline->start();
+    update();
+}
+
+void BoardWidget::onShuffleFinished()
+{
+    m_shuffleMoves.clear();
+    m_shuffleProgress = 1.0;
+    m_phase = Phase::Idle;
+    update();
+    emit boardShuffled();
+    emit boardIdle();
+}
+
+void BoardWidget::mousePressEvent(QMouseEvent *event)
+{
+    // 规定左键才有用
+    QWidget::mousePressEvent(event);
+    if (event->button() != Qt::LeftButton)
+        return;
+    // 任何动画/结算阶段或外部禁用输入时都不响应点击，避免交换、消除、下落播放到一半被插队
+    if (!m_inputEnabled || m_phase != Phase::Idle)
+        return;
+
+    int row = -1, col = -1;
+    if (!cellAt(event->position(), row, col)) {
+        // 点在网格外（边框/角标）：取消选中
+        setSelection(-1, -1);
+        return;
+    }
+
+    if (m_selRow < 0) {
+        // 当前没有选中：选中点到的这颗
+        setSelection(row, col);
+    } else if (row == m_selRow && col == m_selCol) {
+        // 又点了一次同一颗：取消选中
+        setSelection(-1, -1);
+    } else if (qAbs(row - m_selRow) + qAbs(col - m_selCol) == 1) {
+        // 与已选格上下左右相邻：先交换数据（动画期间数据已是最终状态），
+        // 再播 200ms 动画让两颗宝石滑到对面格子；滑完在 onSwapFinished 里判断是否形成匹配
+        const int r1 = m_selRow, c1 = m_selCol;
+        m_model->swapCells(r1, c1, row, col);
+        setSelection(-1, -1);
+        m_swapRevert = false;
+        startSwapAnimation(r1, c1, row, col);
+    } else {
+        // 这个else中的内容主要是判断你点击第一颗后是不是点击相邻的进行交换
+        // 如果你不是点击相邻的自然认为你不是在交换，而是选中一个新的
+        setSelection(row, col);
+    }
+}

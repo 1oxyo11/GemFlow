@@ -1,0 +1,45 @@
+<RCC>
+    <qresource prefix="/fonts">
+        <file alias="ClawdMono-Bold.ttf">assets/fonts/ClawdMono-Bold.ttf</file>
+    </qresource>
+    <qresource prefix="/icons">
+        <file alias="settings.png">assets/icons/settings.png</file>
+        <file alias="fnq.png">assets/icons/fnq.png</file>
+        <file alias="app.png">assets/icons/app.png</file>
+        <file alias="back.png">assets/icons/back.png</file>
+        <file alias="pause.png">assets/icons/pause.png</file>
+        <file alias="play.png">assets/icons/play.png</file>
+    </qresource>
+    <qresource prefix="/ui">
+        <file alias="card_bg.png">assets/ui/card_bg.png</file>
+        <file alias="start_btn.png">assets/ui/start_btn.png</file>
+        <file alias="mode_moves.png">assets/ui/mode_moves.png</file>
+        <file alias="mode_timed.png">assets/ui/mode_timed.png</file>
+        <file alias="mode_casual.png">assets/ui/mode_casual.png</file>
+        <file alias="back_btn.png">assets/ui/back_btn.png</file>
+        <file alias="board.png">assets/ui/board.png</file>
+        <file alias="level_banner.png">assets/ui/level_banner.png</file>
+        <file alias="hud_plate.png">assets/ui/hud_plate.png</file>
+        <file alias="level_title.png">assets/ui/level_title.png</file>
+        <file alias="level_locked.png">assets/ui/level_locked.png</file>
+        <file alias="level_unlocked.png">assets/ui/level_unlocked.png</file>
+        <file alias="dialog_frame.png">assets/ui/dialog_frame.png</file>
+        <file alias="confirm_btn.png">assets/ui/confirm_btn.png</file>
+        <file alias="cancel_btn.png">assets/ui/cancel_btn.png</file>
+        <file alias="continue_btn.png">assets/ui/continue_btn.png</file>
+        <file alias="result_1star.png">assets/ui/result_1star.png</file>
+        <file alias="result_2star.png">assets/ui/result_2star.png</file>
+        <file alias="result_3star.png">assets/ui/result_3star.png</file>
+    </qresource>
+    <qresource prefix="/gems">
+        <file alias="red.png">assets/gems/gem_red.png</file>
+        <file alias="orange.png">assets/gems/gem_orange.png</file>
+        <file alias="yellow.png">assets/gems/gem_yellow.png</file>
+        <file alias="green.png">assets/gems/gem_green.png</file>
+        <file alias="blue.png">assets/gems/gem_blue.png</file>
+        <file alias="purple.png">assets/gems/gem_purple.png</file>
+    </qresource>
+    <qresource prefix="/config">
+        <file alias="scoring.json">config/scoring.json</file>
+    </qresource>
+</RCC>

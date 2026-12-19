@@ -1,0 +1,28 @@
+{
+    "matchScores": {
+        "triple": 300,
+        "four": 500,
+        "five": 800,
+        "lt": 700,
+        "sixPlusBase": 1000,
+        "sixPlusStep": 200
+    },
+    "comboMultipliers": [1.0, 1.5, 2.0, 2.5, 3.0],
+    "specialGemPerExtra": 50,
+    "specialComboBonus": 300,
+    "moveBonusPerMove": 100,
+    "timed": {
+        "seconds": 120,
+        "targetScale": 0.85,
+        "bonusPerSecond": 20
+    },
+    "starMultipliers": [1.0, 1.2, 1.5],
+    "levels": [
+        { "targetScore": 3000, "moves": 20 },
+        { "targetScore": 4000, "moves": 20 },
+        { "targetScore": 5000, "moves": 22 },
+        { "targetScore": 6000, "moves": 22 },
+        { "targetScore": 8000, "moves": 24 },
+        { "targetScore": 10000, "moves": 25 }
+    ]
+}

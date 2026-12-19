@@ -1,0 +1,14 @@
+# CMake 构建目录
+build/
+cmake-build-*/
+
+# Qt Creator 本地配置
+.qtcreator/
+*.user
+*.user.*
+
+# 编译产物与临时文件
+*.o
+*.obj
+*.exe
+*.autosave

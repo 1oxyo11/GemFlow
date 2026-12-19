@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "levels": [
+    {
+      "id": 1,
+      "moves": 20,
+      "seconds": 120,
+      "targetScore": 3000,
+      "ice": []
+    },
+    {
+      "id": 2,
+      "moves": 20,
+      "seconds": 120,
+      "targetScore": 4000,
+      "ice": []
+    },
+    {
+      "id": 3,
+      "moves": 22,
+      "seconds": 110,
+      "targetScore": 5000,
+      "ice": []
+    },
+    {
+      "id": 4,
+      "moves": 22,
+      "seconds": 110,
+      "targetScore": 6000,
+      "ice": [
+        {
+          "x": 2,
+          "y": 2,
+          "layers": 1
+        },
+        {
+          "x": 5,
+          "y": 2,
+          "layers": 1
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "layers": 1
+        },
+        {
+          "x": 5,
+          "y": 5,
+          "layers": 1
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "layers": 1
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "layers": 1
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "moves": 24,
+      "seconds": 100,
+      "targetScore": 8000,
+      "ice": [
+        {
+          "x": 1,
+          "y": 2,
+          "layers": 1
+        },
+        {
+          "x": 6,
+          "y": 2,
+          "layers": 1
+        },
+        {
+          "x": 2,
+          "y": 3,
+          "layers": 1
+        },
+        {
+          "x": 5,
+          "y": 3,
+          "layers": 1
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "layers": 1
+        },
+        {
+          "x": 5,
+          "y": 4,
+          "layers": 1
+        },
+        {
+          "x": 1,
+          "y": 5,
+          "layers": 1
+        },
+        {
+          "x": 6,
+          "y": 5,
+          "layers": 1
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "moves": 25,
+      "seconds": 100,
+      "targetScore": 10000,
+      "ice": [
+        {
+          "x": 2,
+          "y": 2,
+          "layers": 2
+        },
+        {
+          "x": 5,
+          "y": 2,
+          "layers": 2
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "layers": 2
+        },
+        {
+          "x": 5,
+          "y": 5,
+          "layers": 2
+        },
+        {
+          "x": 3,
+          "y": 3,
+          "layers": 2
+        },
+        {
+          "x": 4,
+          "y": 4,
+          "layers": 2
+        }
+      ]
+    }
+  ]
+}

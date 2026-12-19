@@ -89,3 +89,9 @@ qt_generate_deploy_app_script(
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${deploy_script})
+
+# Reference tests can also be configured independently with cmake -S tests.
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

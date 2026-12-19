@@ -1,0 +1,15 @@
+1: Contract inRange: 64 inside + 36 outside passed
+1/5 Test #1: contract_check ...................   Passed    0.02 sec
+2: Reference fixtures: 24 checks passed
+2/5 Test #2: gem_reference_smoke ..............   Passed    0.02 sec
+3: Reference gravity: 100 boards passed, seed=20261218
+3/5 Test #3: gem_reference_gravity ............   Passed    0.02 sec
+4: Reference matches: 6561 rows + 6561 columns + 19683 squares passed
+4: Reference gravity: 65536 columns passed
+4/5 Test #4: gem_reference_exhaustive .........   Passed    0.15 sec
+5: Pair positions with a valid / invalid example: 112 / 112
+5: Reference swaps: 100 stable boards x 112 pairs, valid=1402 invalid=9798 seed=20261218
+5/5 Test #5: gem_reference_swaps ..............   Passed    0.06 sec
+100% tests passed out of 5
+contract     =   0.02 sec*proc (1 test)
+reference    =   0.24 sec*proc (4 tests)

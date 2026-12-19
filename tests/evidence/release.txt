@@ -1,0 +1,8 @@
+1: Reference fixtures passed (not production tests).
+1/3 Test #1: gem_reference_smoke ..............   Passed    0.01 sec
+2/3 Test #2: contract_check ...................   Passed    0.01 sec
+3: Reference gravity: 100 boards passed, seed=20261218
+3/3 Test #3: gem_reference_gravity ............   Passed    0.01 sec
+100% tests passed out of 3
+contract     =   0.01 sec*proc (1 test)
+reference    =   0.03 sec*proc (2 tests)

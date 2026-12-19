@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
-project(Expirence_06 LANGUAGES CXX)
+project(GemFlow LANGUAGES CXX)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
 
@@ -21,7 +21,7 @@ if(WIN32)
 endif()
 
 # 源码按职责分目录：core=窗口外壳/公共布局，pages=各个页面，game=棋盘数据与控件
-qt_add_executable(Expirence_06
+qt_add_executable(GemFlow
     WIN32 MACOSX_BUNDLE
     main.cpp
     core/widget.cpp
@@ -42,6 +42,8 @@ qt_add_executable(Expirence_06
     pages/movespage.h
     pages/timedpage.cpp
     pages/timedpage.h
+    pages/casualpage.cpp
+    pages/casualpage.h
     pages/fnqpage.cpp
     pages/fnqpage.h
     pages/settingspage.cpp
@@ -61,28 +63,28 @@ qt_add_executable(Expirence_06
 )
 
 # 各目录都加进头文件搜索路径：跨目录/同目录都用 #include "xxx.h" 平铺写法，不用写相对路径
-target_include_directories(Expirence_06
+target_include_directories(GemFlow
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/core
         ${CMAKE_CURRENT_SOURCE_DIR}/pages
         ${CMAKE_CURRENT_SOURCE_DIR}/game
 )
 
-target_link_libraries(Expirence_06
+target_link_libraries(GemFlow
     PRIVATE
         Qt::Core
         Qt::Widgets
         dwmapi
 )
 
-install(TARGETS Expirence_06
+install(TARGETS GemFlow
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
 qt_generate_deploy_app_script(
-    TARGET Expirence_06
+    TARGET GemFlow
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
 )

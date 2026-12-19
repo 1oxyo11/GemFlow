@@ -42,6 +42,10 @@ ModePage::ModePage(QWidget *parent)
     QPushButton *timed = makeModeBtn(":/ui/mode_timed.png");
     connect(timed, &QPushButton::clicked, this, &ModePage::timedClicked);
     m_contentLayout->addWidget(timed, 0, Qt::AlignHCenter);
-    m_contentLayout->addWidget(makeModeBtn(":/ui/mode_casual.png"), 0, Qt::AlignHCenter);
+    // 休闲模式：不经过选关页，点击后由 Widget 直接切到 CasualPage 开一局
+    QPushButton *casual = makeModeBtn(":/ui/mode_casual.png");
+    casual->setObjectName("casualBtn");
+    connect(casual, &QPushButton::clicked, this, &ModePage::casualClicked);
+    m_contentLayout->addWidget(casual, 0, Qt::AlignHCenter);
     m_contentLayout->addStretch();
 }

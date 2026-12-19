@@ -1,10 +1,10 @@
 # GemFlow · 宝石消消乐
 
-基于 **Qt 6 Widgets** 的桌面三消游戏，纯 C++ 代码构建（不使用 `.ui` / QML / 设计器），无边框半透明圆角卡片窗口，手绘风格素材。8×8 棋盘、六种宝石，已实现**步数模式**与**限时模式**、本地 JSON 关卡进度、星级结算，全部分值规则由配置表驱动。
+基于 **Qt 6 Widgets** 的桌面三消游戏，纯 C++ 代码构建（不使用 `.ui` / QML / 设计器），无边框半透明圆角卡片窗口，手绘风格素材。8×8 棋盘、六种宝石，已实现**步数模式**、**限时模式**、测试用的**休闲模式**、本地 JSON 关卡进度、星级结算，全部分值规则由配置表驱动。
 
 > 本文档综合《宝石消消乐_设计文稿与项目架构 v4.0》以及开发过程中的系列参考文档（匹配引擎、交换动画、步数模式、限时模式、计分体系）整理。规则与数值以当前代码和 [config/scoring.json](config/scoring.json) 为准。
 >
-> 仓库名 **GemFlow**；CMake 工程名沿用 `Expirence_06`（项目目录名）。
+> 仓库名与 CMake 工程名均为 **GemFlow**（可执行文件 `GemFlow.exe`）。
 
 ## 目录
 
@@ -28,6 +28,7 @@
 - 死局检测与自动洗牌（不扣步数、不扣时间），棋盘中央提示"棋盘已重新排列"
 - 步数模式：20~25 步、有效交换扣 1 步、无效交换不扣、达标即通关、步数耗尽判负
 - 限时模式：每局 120 秒、交换不限次数、达标即通关、时间归零结算；暂停 / 退出弹窗冻结计时
+- 休闲模式（现阶段测试用）：模式选择页点击后不经过选关直接开局，无步数、无时间限制，不判胜负、不写进度，只累计显示消除得分
 - 计分系统 `ScoreManager`：基础分 × 连击倍率、通关奖励（步数奖励 / 时间奖励）、星级评定，全部数值可配置
 - 本地进度 `progress.json`：步数模式与限时模式各自独立记录通关、最高星数、最高分，逐关解锁
 - 结算界面：竖版 1/2/3 星结算弹窗、横向失败弹窗、退出确认与暂停弹窗
@@ -37,7 +38,7 @@
 
 - 特殊宝石：四连直线消除器、五连彩虹宝石、L/T 形炸弹，以及特殊宝石组合（直线+直线、直线+炸弹、彩虹+特殊）；`scoring.json` 中已预留 `specialGemPerExtra`、`specialComboBonus`
 - 冰块障碍（单层 / 双层，冰块下宝石不参与下落）
-- 休闲模式（模式选择页已放按钮图片，尚未接线）
+- 休闲模式正式版：当前已有测试版（见上），后续补"达成目标后手动结束、记录最高分"
 - 空闲置提示、主动洗牌（步数模式扣 1 步）
 - 撤销与回放、断点续玩 `current_save.json`、对局统计 `statistics.json`、设置页内容
 
@@ -70,11 +71,20 @@
 - 计时采用 `QElapsedTimer`（真实经过时间）+ `QTimer(100ms)`（刷新 HUD 倒计时）分离；暂停弹窗、退出确认弹窗、切走页面期间冻结计时，恢复后从冻结的剩余毫秒继续
 - 失败弹窗："时间耗尽，挑战失败 / 得分 X / 目标 Y"
 
+### 休闲模式（现阶段测试用）
+
+- 在模式选择页点击"休闲模式"直接进入对局，不经过关卡选择页；顶部横幅固定写"休闲模式"
+- 无步数限制、无时间限制：棋盘一直可下，不判定胜负，不弹结算窗，也不写入 `progress.json`
+- 只在棋盘上方石牌正中累计显示"分数 N"：计分规则与其它模式相同（每轮得分累加自 `scored` 信号，含连击倍率）
+- 死局仍会自动洗牌并提示；左上角返回弹出退出确认，确认后直接回模式选择页
+- 定位：用于测试棋盘、消除、连击与计分；正式设计（达成目标后手动结束、记录最高分）留待后续版本
+
 ### 暂停 / 退出 / 结算
 
-- 左上角返回：弹出退出确认（"是否要退出游戏？直接退出会导致当前记录丢失。"），取消后继续；确认后弃局返回关卡选择
-- 左上角暂停：暂停计时 / 暂停界面，图标变为播放，弹"游戏暂停中"，点"继续"恢复
-- 结算弹窗显示期间棋盘锁定输入；点"确定"返回关卡选择页
+- 步数 / 限时模式左上角有暂停按钮：暂停弹窗（"游戏暂停中"）期间遮罩挡住棋盘操作，图标变为播放，点"继续"恢复；限时模式同时冻结计时，继续后从暂停前的剩余时间接着走
+- 步数 / 限时模式左上角返回：弹出退出确认（"是否要退出游戏？直接退出会导致当前记录丢失。"），取消后继续（限时模式恢复计时），确认后弃局返回关卡选择页
+- 休闲模式没有暂停按钮，左上角返回确认后直接回模式选择页（测试版不写任何记录）
+- 通关 / 失败结算弹窗显示期间棋盘锁定输入；点"确定"返回关卡选择页（休闲模式无结算弹窗）
 
 ## 计分与星级
 
@@ -101,6 +111,7 @@
 - **限时模式**：最终得分 = 实际消除得分 + 剩余秒数 × 20
 - **星级只看最终得分 ÷ 目标分**：≥ ×1.0 一星、≥ ×1.2 二星、≥ ×1.5 三星（限时模式用限时目标分作分母）
 - 达标那一回合结束即结算，因此最终得分通常只比目标分高一点：想拿二星 / 三星需要在最后一步打出大级联，并（限时模式）尽早完成
+- 休闲模式（测试用）不设目标分，不做通关奖励与星级结算，只累计显示消除得分
 
 ### 关卡与星级阈值表
 
@@ -162,11 +173,12 @@ JSON 中缺失或类型错误的字段会保留默认值，不会崩溃。
 
 ```
 StartPage ──开始游戏──▶ ModePage ──步数模式──▶ LevelPage(Moves) ──选关──▶ MovesPage
-    │                      │  └──限时模式──▶ LevelPage(Timed) ──选关──▶ TimedPage
+    │                      │  ├──限时模式──▶ LevelPage(Timed) ──选关──▶ TimedPage
+    │                      │  └──休闲模式──▶ CasualPage（直接开局，不经过选关页）
     └──设置──▶ SettingsPage └──?──▶ FnqPage（规则说明）
 ```
 
-- 顶层 `Widget` 用 `QStackedWidget` 管理 7 个页面，负责无边框 / 透明窗口外壳与页面切换
+- 顶层 `Widget` 用 `QStackedWidget` 管理 8 个页面，负责无边框 / 透明窗口外壳与页面切换
 - 所有页面继承 `BasicLayout`：四周透明阴影边距 + 圆角卡片（`CardWidget` 铺 `card_bg.png` 背景插画）+ 顶栏红黄圆点 + 30px 拖动条 + 内容区 + `makeArtButton` 美术字按钮工厂
 - 弹窗：`ConfirmDialog` 横向确认框（退出 / 暂停 / 失败，可隐藏取消键）、`StarDialog` 竖版星级结算框（按 1/2/3 星切换边框图，明细为"消除得分 X / 剩余步数奖励 +Y"或"消除得分 X / 剩余时间奖励 +Y"）
 - 素材为 3 倍 DPR 手绘简笔画（`setDevicePixelRatio(3.0)`）；全局字体 `ClawdMono`（`assets/fonts`，启动时注册并设为应用默认字体）
@@ -174,7 +186,7 @@ StartPage ──开始游戏──▶ ModePage ──步数模式──▶ Level
 ## 项目结构
 
 ```
-Expirence_06/
+GemFlow/
 ├── main.cpp                 # 入口：注册字体、设置图标、显示 Widget
 ├── CMakeLists.txt           # CMake 构建脚本（Qt6 Core/Widgets、AUTORCC、dwmapi、exe 图标）
 ├── app.rc.in                # Windows exe 图标资源模板
@@ -188,10 +200,11 @@ Expirence_06/
 │   └── stardialog.*         #   竖版星级结算弹窗
 ├── pages/                   # 各个页面（负责对局规则、结算、弹窗）
 │   ├── startpage.*          #   开始页
-│   ├── modepage.*           #   模式选择页（步数 / 限时 / 休闲占位 + 规则入口）
+│   ├── modepage.*           #   模式选择页（步数 / 限时 / 休闲 + 规则入口）
 │   ├── levelpage.*          #   关卡选择页（3×4 圆盘，按当前模式读进度）
 │   ├── movespage.*          #   步数模式页（步数、结算、进度写入）
 │   ├── timedpage.*          #   限时模式页（倒计时、暂停冻结、时间结算）
+│   ├── casualpage.*         #   休闲模式页（测试用：直接开局、无步数/时间限制、只显示分数）
 │   ├── fnqpage.*            #   规则说明页
 │   └── settingspage.*       #   设置页（占位）
 ├── game/                    # 游戏逻辑与棋盘控件
@@ -213,7 +226,7 @@ Expirence_06/
 
 - `GemBoard` 只存 64 格宝石类型；`MatchEngine` 只做纯算法（不依赖 QWidget / 绘制 / 动画）
 - `BoardWidget` 是唯一持有绘制与动画状态机的控件，通过信号对外汇报：`validSwap`、`scored(int)`、`turnFinished`、`boardShuffled`、`boardIdle`
-- 页面（`MovesPage` / `TimedPage`）扮演设计文稿中 `GameController` 的角色：维护步数 / 时间 / 分数 / 目标分、处理弹窗、在 `turnFinished` 时调用 `ScoreManager::settle / settleTimed` 判定胜负并调 `ProgressStore::markCleared` 存档
+- 页面（`MovesPage` / `TimedPage`）扮演设计文稿中 `GameController` 的角色：维护步数 / 时间 / 分数 / 目标分、处理弹窗、在 `turnFinished` 时调用 `ScoreManager::settle / settleTimed` 判定胜负并调 `ProgressStore::markCleared` 存档；`CasualPage`（测试用）只累加 `scored` 分数，不判胜负、不写进度
 - `ScoreManager` 与 `ProgressStore` 为纯静态类，不依赖控件，可脱离界面测试
 
 ```
@@ -231,13 +244,15 @@ Expirence_06/
                └▶ 限时模式：时间归零时若棋盘忙碌，锁输入等待 boardIdle 后补做结算
 ```
 
+- 休闲模式（测试用）只连接 `scored`（累加分数 → 刷新石牌）和 `boardShuffled`（提示浮层），不接 `validSwap` / `turnFinished`：无步数、无胜负、无结算，棋盘始终可下
+
 **与设计文稿 v4.0 的类映射**
 
 | 设计文稿 | 本项目实现 |
 | --- | --- |
 | `BoardModel` | `GemBoard`（数据）+ `BoardWidget`（绘制 / 动画 / 输入） |
 | `MatchEngine` | `game/matchengine.*`（不含特殊宝石与冰块） |
-| `GameController` | `pages/movespage.*`、`pages/timedpage.*` |
+| `GameController` | `pages/movespage.*`、`pages/timedpage.*`（以及测试用的 `pages/casualpage.*`） |
 | `GameView` | `BoardWidget` + 各页面控件 |
 | `SaveManager` | `game/progressstore.*`（`progress.json`） |
 | `LevelManager` | `ScoreManager::targetForLevel / movesForLevel` + `scoring.json` 的 `levels` |
@@ -257,7 +272,7 @@ Expirence_06/
 ```bash
 cmake -G "MinGW Makefiles" -DCMAKE_PREFIX_PATH="<Qt安装路径>/6.11.0/mingw_64" -S . -B build
 cmake --build build
-./build/Expirence_06.exe
+./build/GemFlow.exe
 ```
 
 - `build/` 下直接运行即可（资源全部内嵌；`progress.json` 也会生成在 exe 同目录）
@@ -270,7 +285,7 @@ cmake --build build
 
 1. 特殊宝石：四连生成直线消除器、五连生成彩虹、L/T 形生成炸弹，以及特殊宝石交换组合
 2. 冰块障碍：单层 / 双层，覆盖在宝石上，按列划分可移动区间做分段下落
-3. 休闲模式：不限步数与时间，达成目标后手动结束，记录最高分
+3. 休闲模式正式版：当前已有测试版（直接开局、不限步数与时间、只显示分数）；后续补"达成目标后手动结束、记录最高分"
 4. 提示与主动洗牌、撤销与回放
 5. `current_save.json` 断点续玩、`statistics.json` 统计、设置页选项
 
@@ -282,7 +297,7 @@ cmake --build build
 
 - 整体模块划分：`BoardModel` / `MatchEngine` / `GameController` / `GameView` / `SaveManager` / `LevelManager`
 - 关卡表（初始步数、目标分）、特殊宝石与冰块规则、动画时长、存档结构（`settings.json` / `progress.json` / `statistics.json` / `current_save.json`）
-- 特殊宝石、冰块、休闲模式、提示与主动洗牌、撤销与回放、断点续玩等属于后续规划，见上文[功能状态](#功能状态)，类映射见[核心架构与数据流](#核心架构与数据流)
+- 特殊宝石、冰块、提示与主动洗牌、撤销与回放、断点续玩等属于后续规划，见上文[功能状态](#功能状态)，类映射见[核心架构与数据流](#核心架构与数据流)；休闲模式当前为测试版（直接开局、不限步数与时间、只显示分数）
 
 ### 匹配引擎参考
 

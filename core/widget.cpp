@@ -5,6 +5,7 @@
 #include "levelpage.h"
 #include "movespage.h"
 #include "timedpage.h"
+#include "casualpage.h"
 #include "progressstore.h"
 #include "fnqpage.h"
 #include "settingspage.h"
@@ -44,6 +45,7 @@ Widget::Widget(QWidget *parent)
     LevelPage *levelPage = new LevelPage();
     MovesPage *movesPage = new MovesPage();
     TimedPage *timedPage = new TimedPage();
+    CasualPage *casualPage = new CasualPage();
     FnqPage *fnqPage = new FnqPage();
     SettingsPage *settingsPage = new SettingsPage();
     m_stack->addWidget(startPage);
@@ -51,6 +53,7 @@ Widget::Widget(QWidget *parent)
     m_stack->addWidget(levelPage);
     m_stack->addWidget(movesPage);
     m_stack->addWidget(timedPage);
+    m_stack->addWidget(casualPage);
     m_stack->addWidget(fnqPage);
     m_stack->addWidget(settingsPage);
     rootLayout->addWidget(m_stack);
@@ -76,6 +79,12 @@ Widget::Widget(QWidget *parent)
         levelPage->setMode(ProgressStore::Mode::Timed);
         m_stack->setCurrentWidget(levelPage);
     });
+    // ModePage 点击"休闲模式" → 不经过关卡选择页，直接开一局休闲模式（现阶段测试用：
+    // 无步数、无时间限制，只累计显示分数，不判胜负、不写进度）
+    connect(modePage, &ModePage::casualClicked, this, [this, casualPage](){
+        casualPage->startGame();
+        m_stack->setCurrentWidget(casualPage);
+    });
     // LevelPage 点已解锁关卡 → 按当前模式进 MovesPage 或 TimedPage
     connect(levelPage, &LevelPage::levelSelected, this, [this, levelPage, movesPage, timedPage](int level){
         // 每次选关进入都重新开局（新棋盘、分数归零；限时模式同时重置并启动 120 秒倒计时）
@@ -100,6 +109,9 @@ Widget::Widget(QWidget *parent)
     });
     connect(timedPage, &TimedPage::backClicked, this, [this, levelPage](){
         m_stack->setCurrentWidget(levelPage); // 关卡页模式仍是限时，回去直接再选限时关卡
+    });
+    connect(casualPage, &CasualPage::backClicked, this, [this, modePage](){
+        m_stack->setCurrentWidget(modePage); // 休闲模式没有选关页，退出直接回模式选择
     });
     connect(settingsPage, &SettingsPage::backClicked, this, [this, startPage](){
         m_stack->setCurrentWidget(startPage);

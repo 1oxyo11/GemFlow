@@ -276,9 +276,57 @@ cmake --build build
 
 ## 设计文档与参考
 
-- 《宝石消消乐_设计文稿与项目架构_v4.0》：整体模块划分、关卡表、特殊宝石 / 冰块规则、动画时长、存档结构
-- 匹配引擎参考：`MatchEngine` 职责边界、匹配段合并（L/T/十字）、64 位去重掩码、分段下落、级联队列
-- 交换动画参考：`QTimeLine` + `QPainter` 绘制坐标插值实现交换 / 回弹动画
-- 步数模式参考：步数管理、胜负判定顺序、剩余步数奖励、`progress.json` 按模式分组与最高星保留
-- 限时模式参考：120 秒、目标分下调 15%、时间奖励、暂停冻结、`QElapsedTimer` + `QTimer` 计时方案
-- 得分机制参考：基础分表、连击倍率表、结算与星级倍率、计分配置 JSON 化
+本项目综合《宝石消消乐_设计文稿与项目架构 v4.0》与下列参考文档实现。各文档的核心要点及在当前代码中的落地方式如下。
+
+### 《宝石消消乐_设计文稿与项目架构 v4.0》
+
+- 整体模块划分：`BoardModel` / `MatchEngine` / `GameController` / `GameView` / `SaveManager` / `LevelManager`
+- 关卡表（初始步数、目标分）、特殊宝石与冰块规则、动画时长、存档结构（`settings.json` / `progress.json` / `statistics.json` / `current_save.json`）
+- 特殊宝石、冰块、休闲模式、提示与主动洗牌、撤销与回放、断点续玩等属于后续规划，见上文[功能状态](#功能状态)，类映射见[核心架构与数据流](#核心架构与数据流)
+
+### 匹配引擎参考
+
+- **职责边界**：`MatchEngine` 只做纯逻辑（匹配检测、消除、级联、死局检测），不依赖 `QWidget` / `QPainter` / 动画；页面只负责接收输入和播放动画
+  - 实现：`game/matchengine.*` 全部是静态函数，入参只有 `GemBoard`，可脱离界面单独测试
+- **匹配段合并（L / T / 十字）**：先分别扫描横向、纵向长度 ≥ 3 的同色匹配段（Run），共享格子的横段与纵段合并为同一个匹配组，组内坐标去重，同一格一轮只消除一次
+  - 实现：`MatchEngine::findGroups` 用并查集（带路径压缩）把相交的 Run 合并成组，组与组互不重叠，交叉点只保留一份；四连、五连也按普通匹配组处理
+- **64 位去重掩码**：8×8 棋盘共 64 格，参考方案用 `uint64_t clearMask` 每格 1 bit 标记本轮待消除格来去重
+  - 实现：`findGroups` 已保证组内、组间没有重复格子，`BoardWidget::startClearPhase` 直接把各组格子拼接成 `m_clearCells` 逐格清空，天然去重；目前没有特殊宝石的大范围清除，暂不需要额外掩码
+- **分段下落**：出现冰块后，应按冰块把每列划分成独立的可移动区间分别压缩下落，宝石不能穿过冰块
+  - 实现：冰块尚未实装，`MatchEngine::dropAndRefill` 按整列从底向上双指针压缩非空宝石、顶部随机补新宝石，并返回每颗宝石的 `FallMove`（落点行、列、起始行）供下落动画使用；实装冰块时在此按区间扩展
+- **级联队列**：扫描棋盘 → 找出匹配组 → 消除并计分 → 下落补充 → 再扫描，循环到盘面稳定；单步最多 20 轮级联，不使用递归
+  - 实现：由 `BoardWidget` 的阶段状态机驱动：`startClearPhase`（扫描匹配、累加基础分并发出 `scored`）→ 消除动画 → `onClearFinished`（清空 + 下落补充）→ `onFallFinished`（未到 `kMaxCascade` 且 `hasMatch` 则 80ms 后进入下一轮，否则发出 `turnFinished`）
+- **死局处理**：没有可行交换时自动洗牌，洗完既不能自带三连，也不能仍是死局
+  - 实现：`MatchEngine::hasPossibleMove` 在棋盘副本上枚举最多 112 对相邻格、复用 `hasMatch` 判定；`MatchEngine::shuffle` 用 Fisher-Yates 重排现有宝石（数量守恒），以 `!hasMatch && hasPossibleMove` 验收，多次失败则兜底重新生成整盘
+
+### 交换动画参考
+
+- **方案**：不用 `QPropertyAnimation` 移动控件，棋盘继续由 `QPainter` 绘制，用 `QTimeLine` 驱动帧更新，在 `paintEvent` 里对宝石绘制坐标做线性插值 `P(t) = P0 + (P1 − P0) × t`；先改逻辑数据，动画只负责把过程演出来
+- **交换 / 回弹**：点击相邻两颗 → 先交换数组数据 → 播放滑动动画 → 判定能否形成匹配；无效则反向播回原位
+- **实现**：`BoardWidget` 用 4 条 `QTimeLine`——交换 200ms（InOutCubic 缓动）、消除 180ms、下落 220ms/格、死局洗牌 640ms；Qt 6 的 `valueChanged` 直接给出缓动后的 0~1 进度驱动重绘。无效交换用 `m_swapRevert` 标记，同一条时间轴反向插值滑回；下落动画中每颗宝石按自己的下落格数提前落定；级联间隔 80ms 用单次 `QTimer`；洗牌动画额外叠加缩小（最多 35%）、弧线偏移（0.22 格距）和 180° 旋转
+- 设计文稿写的是交换 140ms / 回弹 160ms，实际统一为同一条 200ms 时间轴完成正反两个方向
+
+### 步数模式参考
+
+- **步数管理**：每关初始 20~25 步；有效交换扣 1 步，无效交换、自动洗牌、级联不扣步；步数属于对局规则，不放进棋盘数据模型
+- **胜负判定顺序**：先判是否达标，再判步数是否耗尽（`score >= target` 优先于 `remainingMoves <= 0`），最后一次交换恰好达标且步数归零仍算胜利；判定必须等整轮消除与级联全部结束
+- **剩余步数奖励**：最终得分 = 实际消除得分 + 剩余步数 × 100，再用最终得分对目标分评星（参考文档为 1.0 / 1.4 / 1.8 倍，当前以 `config/scoring.json` 的 1.0 / 1.2 / 1.5 为准）；奖励不重复计入实际游戏分数
+- **`progress.json`**：按模式分组保存（各模式互不覆盖）；同一关保留历史最高分与最高星级（分别取最大值，不因后续低分降级）；通关解锁同模式下一关
+- **实现**：步数 / 分数 / 目标分由 `MovesPage` 维护，顺序为 `validSwap` 扣步 → 级联中 `scored` 累加 → `turnFinished` 调 `ScoreManager::settle` → `ProgressStore::markCleared` 写盘；`progress.json` 分 `levels`（步数）与 `timedLevels`（限时）两节，只记录已通关关卡（`cleared` / `stars` / `bestScore`），不单独存 `unlocked_level`（由"第 N−1 关是否已通关"推导）
+
+### 限时模式参考
+
+- **规则**：每局限时 120 秒、交换不限次数（无效交换只浪费时间）；时间归零立即结算；目标分 = 步数目标分 × 0.85（下调 15%）；提前完成按剩余秒数给时间奖励（参考文档为 5 分/秒，当前配置为 20 分/秒）；时间奖励与步数奖励互斥、仅通关发放；星级以限时目标分为分母
+- **计时方案**：`QElapsedTimer` 记录真实经过时间（不受定时器调度延迟影响）+ `QTimer` 定期刷新 UI 倒计时，计时逻辑与界面刷新分离
+- **暂停与动画竞态**：暂停 / 退出确认期间冻结计时，恢复后不把暂停时间算进去；倒计时归零时若正在播放消除动画，先完成已经确认的逻辑结算再判定胜负
+- **实现**：`TimedPage` 使用 `QElapsedTimer m_clock` + `QTimer(100ms)`，剩余时间按 `qMax(0, base − elapsed)` 向上取整到秒；`pauseClock / resumeClock / stopClock` 在暂停、退出确认、页面切走时冻结；`onTimeUp` 锁输入，若 `BoardWidget::isBusy()` 则等 `boardIdle`（无效交换回弹、洗牌播完）或 `turnFinished`（整轮级联播完）后调 `ScoreManager::settleTimed`；进度写入 `progress.json` 的 `timedLevels`
+- 与参考文档的差异：`timed.bonusPerSecond = 20`、`starMultipliers = [1.0, 1.2, 1.5]`，均以 `config/scoring.json` 为准
+
+### 得分机制参考
+
+- **基础分表**：按匹配组颗数与形状给分——三消 300、四消 500、五消 800、L/T 形 700、6 颗及以上 1000 起每多 1 颗 +200（替代设计文稿的"每颗 60 分 × 规模倍率"方案）；每轮得分 = 本轮所有匹配组基础分之和 × 连击倍率（四舍五入取整）
+- **连击倍率表**：同一次交换引发的第 1 ~ 5+ 轮消除分别 ×1.0 / ×1.5 / ×2.0 / ×2.5 / ×3.0，超出取最后一档；每次玩家主动交换重置
+- **特殊宝石加分（预留）**：每额外消除一颗 +50、两颗特殊宝石组合 +300，对应 `ScoreManager::calculateSpecialScore / calculateSpecialComboBonus`，待特殊宝石实装后接入
+- **结算与星级倍率**：先过通关门槛（实际消除得分 ≥ 目标分，否则失败、0 星、不发奖励），再加对应模式奖励得到最终得分，最后按最终得分 ÷ 目标分评星；步数模式奖励 = 剩余步数 × 100，限时模式奖励 = 剩余秒数 × 20
+- **计分配置 JSON 化**：基础分、连击倍率、奖励系数、限时秒数、目标缩放、星级倍率、关卡表全部放在 `config/scoring.json`；加载优先级为 exe 同目录 `scoring.json`（免重编译覆盖）→ 资源内 `:/config/scoring.json` → 代码默认值，缺字段或类型错误自动回退
+- **实现**：`ScoreManager` 全静态；每轮计分在 `BoardWidget::startClearPhase` 中完成并发出 `scored`，页面在 `turnFinished` 时调用 `settle / settleTimed` 完成奖励与星级结算

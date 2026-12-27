@@ -274,15 +274,12 @@ void TimedPage::startLevel(int level)
     m_tickTimer->stop();
     m_clock.invalidate();
     // 可能在上次动画播到一半时退出重进：先换新盘，再让棋盘停掉时间轴、清空动画状态
-    m_board.generate();
-    // 极小概率首盘即死局：直接洗牌重排到盘面无匹配且有可行交换再开局
-    if (!MatchEngine::hasPossibleMove(m_board))
-        MatchEngine::shuffle(m_board);
+    ScoreManager::setup(m_board,level);
     m_boardWidget->resetForNewGame();
     static_cast<LevelBanner *>(m_banner)->setTitle(levelTitle(level));
     // 时限、目标分都来自计分配置（config/scoring.json 的 timed 节 + levels 表），不在代码里写死
     m_level = level;
-    m_timeLimit = ScoreManager::timedSeconds();
+    m_timeLimit = ScoreManager::timedSeconds(level);
     m_targetScore = ScoreManager::timedTargetForLevel(level);
     m_score = 0;
     m_timeUp = false;

@@ -34,9 +34,9 @@ public:
     static qreal comboMultiplier(int combo);
     // 一轮消除的得分 = 本轮基础分之和 × 连击倍率（四舍五入取整）
     static int calculateComboScore(int baseScore, int combo);
-    // 特殊宝石奖励：每额外消除一颗宝石 +50（extraGems 是超出基础匹配统计范围的颗数；特殊宝石尚未实装，预留接口）
+    // 特殊宝石奖励：每额外消除一颗宝石 +50（extraGems 是超出基础匹配统计范围的颗数）
     static int calculateSpecialScore(int extraGems);
-    // 两颗特殊宝石组合触发的额外奖励（300 分；特殊宝石尚未实装，预留接口）
+    // 两颗特殊宝石组合触发的额外奖励（300 分）
     static int calculateSpecialComboBonus();
     // 剩余步数奖励：剩余步数 × 100（只有通关后才计入）
     static int calculateMoveBonus(int remainingMoves);
@@ -50,7 +50,8 @@ public:
     static int movesForLevel(int level);
 
     // 限时模式：每局总秒数（JSON 的 timed.seconds，默认 120）
-    static int timedSeconds();
+    static int timedSeconds(int level=1);
+    static void setup(GemBoard &board,int level);
     // 限时模式目标分 = 步数模式目标分 × timed.targetScale（默认 0.85，即下调 15%）；星级倍率沿用 1.0/1.2/1.5
     static int timedTargetForLevel(int level);
     // 剩余时间奖励：剩余秒数 × timed.bonusPerSecond（默认 20）（只有通关后才计入，与步数奖励互斥）

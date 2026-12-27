@@ -18,11 +18,11 @@
     },
     "starMultipliers": [1.0, 1.2, 1.5],
     "levels": [
-        { "targetScore": 3000, "moves": 20 },
-        { "targetScore": 4000, "moves": 20 },
-        { "targetScore": 5000, "moves": 22 },
-        { "targetScore": 6000, "moves": 22 },
-        { "targetScore": 8000, "moves": 24 },
-        { "targetScore": 10000, "moves": 25 }
+        {"targetScore":3000,"moves":20,"seconds":120,"ice":[],"powers":[]},
+        {"targetScore":4000,"moves":20,"seconds":120,"ice":[],"powers":[[27,1],[36,2]]},
+        {"targetScore":5000,"moves":22,"seconds":110,"ice":[],"powers":[[28,4]]},
+        {"targetScore":6000,"moves":22,"seconds":110,"ice":[[10,1],[13,1],[26,1],[37,1],[50,1],[53,1]],"powers":[]},
+        {"targetScore":8000,"moves":24,"seconds":100,"ice":[[9,1],[14,1],[19,1],[20,1],[43,1],[44,1],[49,1],[54,1]],"powers":[[27,3],[36,3]]},
+        {"targetScore":10000,"moves":25,"seconds":100,"ice":[[11,2],[12,2],[25,2],[38,2],[51,2],[52,2]],"powers":[[27,1],[28,3],[35,4]]}
     ]
 }

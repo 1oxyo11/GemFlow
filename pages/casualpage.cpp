@@ -188,9 +188,6 @@ void CasualPage::startGame()
 {
     // 可能在上次动画播到一半时退出重进：先换新盘，再让棋盘停掉时间轴、清空动画状态
     m_board.generate();
-    // 极小概率首盘即死局：直接洗牌重排到盘面无匹配且有可行交换再开局
-    if (!MatchEngine::hasPossibleMove(m_board))
-        MatchEngine::shuffle(m_board);
     m_boardWidget->resetForNewGame();
     m_score = 0;
     updateHud();

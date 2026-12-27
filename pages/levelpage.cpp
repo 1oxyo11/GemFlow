@@ -13,7 +13,7 @@
 #include <QVBoxLayout>
 
 namespace {
-constexpr int kLevelCount = 12;     // 总共 12 关，3 列 × 4 行
+constexpr int kLevelCount = 6;     // 总共 6 关，3 列 × 2 行
 constexpr int kColumns = 3;
 constexpr int kButtonSize = 108;    // 关卡圆盘逻辑边长，素材按 3 倍密度存成 324x324
 }
@@ -74,7 +74,7 @@ private:
     int m_level;
     bool m_locked;
     QPixmap m_lockedPix;   // 锁头素材
-    QPixmap m_unlockedPix; // 空白圆盘素材（QPixmap 隐式共享，12 个按钮共用两份像素）
+    QPixmap m_unlockedPix; // 空白圆盘素材（QPixmap 隐式共享，6 个按钮共用两份像素）
 };
 
 LevelPage::LevelPage(QWidget *parent)

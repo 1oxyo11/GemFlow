@@ -4,6 +4,9 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QImage>
+#include <QFontMetrics>
+#include <QRadialGradient>
 #include <QTimeLine>
 #include <QTimer>
 #include <cmath>
@@ -27,6 +30,38 @@ constexpr qreal kShuffleArc = 0.22;
 constexpr qreal kShuffleSpinDeg = 180.0;
 constexpr qreal kPi = 3.14159265358979323846;
 
+const QColor paletteGems[] = {
+    QColor("#e52d5e"), QColor("#fa7421"), QColor("#f4cc16"),
+    QColor("#0cab79"), QColor("#2485ec"), QColor("#9951df")
+};
+
+// 保留铅笔线和透明边缘。左上方留出反光，右下方压暗。
+QPixmap tintGem(const QPixmap &source, QColor color)
+{
+    QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < image.height(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const QRgb pixel = line[x];
+            if (!qAlpha(pixel))
+                continue;
+            const double u = double(x) / image.width();
+            const double v = double(y) / image.height();
+            const double ink = qGray(pixel) / 255.0;
+            const double dx = u - 0.33, dy = v - 0.26;
+            const double shine = 0.82 * std::exp(-28 * (dx * dx + dy * dy)) * ink;
+            auto channel = [&](int base) {
+                const double pigment = base * (1.12 - 0.28 * v);
+                return qBound(0, qRound(18 * (1 - ink) + ink *
+                    (pigment + shine * (255 - pigment))), 255);
+            };
+            line[x] = qRgba(channel(color.red()), channel(color.green()),
+                            channel(color.blue()), qAlpha(pixel));
+        }
+    }
+    return QPixmap::fromImage(image);
+}
+
 // 线性插值 P(t) = P0 + (P1 - P0) * t：t=0 在起点，t=1 在终点
 // 这个插值函数主要是用在下面动画的
 QPointF interpolate(const QPointF &start, const QPointF &end, qreal t)
@@ -47,6 +82,17 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
     m_gemPix[Blue]   = QPixmap(":/gems/blue.png");
     m_gemPix[Purple] = QPixmap(":/gems/purple.png");
 
+
+    for (int i = Red; i < Empty; ++i)
+        m_gemPix[i] = tintGem(m_gemPix[i], paletteGems[i]);
+
+    m_pulse = new QTimeLine(1200, this);
+    m_pulse->setLoopCount(0);
+    m_popup = new QTimeLine(620, this);
+    for (auto *effect : {m_pulse, m_popup}) {
+        effect->setEasingCurve(QEasingCurve::Linear);
+        connect(effect, &QTimeLine::valueChanged, this, [this](qreal) { update(); });
+    }
 
     // 关于动画的具体实现，我们这里主要是用了一个视觉性的欺骗，我们的动画是不影响任何格子中的数据的，仅仅是动画
     // 当这个交换动画结束之后，我们才真正的
@@ -75,6 +121,7 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
 
     // 下落动画时间轴：时长每次按本轮最大下落格数重设（单格 220ms）
     m_fallTimeline = new QTimeLine(kFallPerCell, this);
+    m_fallTimeline->setEasingCurve(QEasingCurve::Linear);
     connect(m_fallTimeline, &QTimeLine::valueChanged, this, [this](qreal value) {
         m_fallProgress = value;
         update();
@@ -83,6 +130,8 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
 
     // 洗牌动画时间轴：640ms，InOutCubic 缓动，progress 驱动宝石缩放/旋转/弧线位移
     m_shuffleTimeline = new QTimeLine(kShuffleDuration, this);
+    for (auto *timeline : {m_swapTimeline, m_clearTimeline, m_fallTimeline, m_shuffleTimeline, m_popup})
+        timeline->setUpdateInterval(16);
     m_shuffleTimeline->setEasingCurve(QEasingCurve::InOutCubic);
     connect(m_shuffleTimeline, &QTimeLine::valueChanged, this, [this](qreal value) {
         m_shuffleProgress = value;
@@ -97,6 +146,8 @@ void BoardWidget::resetForNewGame()
 {
     // 重新开局可能发生在动画播到一半时（退出后重进关卡）：停掉时间轴，恢复初始状态
     // 这个函数不止是用于上面的情况，在未来新增的特殊情况需要用到
+    m_pulse->stop();
+    m_popup->stop();
     m_swapTimeline->stop();
     m_clearTimeline->stop();
     m_fallTimeline->stop();
@@ -171,12 +222,27 @@ void BoardWidget::paintEvent(QPaintEvent *event)
                 if (gem == Empty)
                     continue;
                 const QPixmap &pix = m_gemPix[gem];
-                painter.drawPixmap(cellRect(row, col), pix, QRectF(pix.rect()));
+                QRectF target = cellRect(row, col);
+                if (row == m_selRow && col == m_selCol) {
+                    const qreal pulse = 0.5 - 0.5 * std::cos(2 * kPi * m_pulse->currentValue());
+                    const qreal radius = target.width() * 0.68;
+                    QRadialGradient halo(target.center(), radius);
+                    halo.setColorAt(0.52, QColor(255, 211, 71, 130 + int(100 * pulse)));
+                    halo.setColorAt(1, QColor(255, 211, 71, 0));
+                    painter.save();
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(halo);
+                    painter.drawEllipse(target.center(), radius, radius);
+                    painter.restore();
+                    const qreal d = target.width() * (0.018 + 0.026 * pulse);
+                    target.adjust(-d, -d, d, d);
+                }
+                painter.drawPixmap(target, pix, QRectF(pix.rect()));
             }
         }
     }
 
-    // 交换动画：两颗宝石沿直线滑向对方格子。
+    // 交换动画：两颗宝石沿弧线滑向对方格子。
     // 数据在动画开始前已经换好：原 cell1 的宝石现在存在 cell2，沿 startPos1→endPos1 移动；原 cell2 的反之，
     // 这样 t=1 时它们恰好落在正常绘制的位置上
     if (m_swapAnim.running) {
@@ -185,7 +251,9 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         auto drawMoving = [&](const QPointF &from, const QPointF &to, GemType gem) {
             if (gem == Empty)
                 return;
-            const QPointF pos = interpolate(from, to, t);
+            const QPointF delta = to - from;
+            const qreal arc = (m_swapRevert ? -0.12 : 0.17) * std::sin(kPi * t);
+            const QPointF pos = interpolate(from, to, t) + QPointF(delta.y(), -delta.x()) * arc;
             const QPixmap &pix = m_gemPix[gem];
             painter.drawPixmap(QRectF(pos, gemSize), pix, QRectF(pix.rect()));
         };
@@ -197,8 +265,8 @@ void BoardWidget::paintEvent(QPaintEvent *event)
 
     // 消除动画：匹配到的宝石以格子中心为圆心缩小，同时淡出
     if (m_phase == Phase::Clearing) {
-        const qreal scale = 1.0 - 0.6 * m_clearProgress;
-        painter.setOpacity(1.0 - m_clearProgress);
+        const qreal scale = 1.0 + 0.22 * std::sin(kPi * m_clearProgress) - 0.9 * m_clearProgress * m_clearProgress;
+        painter.setOpacity(1.0 - m_clearProgress * m_clearProgress);
         for (const CellPos &c : m_clearCells) {
             const GemType gem = m_model->at(c.row, c.col);
             if (gem == Empty)
@@ -209,6 +277,19 @@ void BoardWidget::paintEvent(QPaintEvent *event)
                                sz.width(), sz.height());
             const QPixmap &pix = m_gemPix[gem];
             painter.drawPixmap(small, pix, QRectF(pix.rect()));
+            painter.save();
+            const qreal p = m_clearProgress;
+            painter.setOpacity(std::sin(kPi * p));
+            painter.setPen(QPen(Qt::white, 1));
+            painter.setBrush(paletteGems[gem]);
+            for (int i = 0; i < 7; ++i) {
+                const qreal angle = 2 * kPi * i / 7 + c.row + c.col + p * 0.5;
+                const QPointF offset = QPointF(std::cos(angle), std::sin(angle))
+                    * (r.width() * (0.24 + 0.46 * p));
+                const qreal size = r.width() * (0.073 - 0.04 * p);
+                painter.drawEllipse(r.center() + offset, size, size);
+            }
+            painter.restore();
         }
         painter.setOpacity(1.0);
     }
@@ -224,7 +305,10 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         for (const FallMove &m : m_fallMoves) {
             const int dist = m.row - m.fromRow;
             qreal t = qBound(0.0, m_fallProgress * m_fallMaxDist / dist, 1.0);
-            t = t * t; // 自由落体式加速
+            // 最后四分之一段小幅回弹，幅度按格宽固定。
+            const qreal bounce = qMax(0.0, (t - 0.75) * 4);
+            t = qMin(1.0, t / 0.75);
+            t = t * t - 0.075 * std::sin(kPi * bounce) / dist;
             const QRectF from = cellRect(m.fromRow, m.col);
             const QRectF to = cellRect(m.row, m.col);
             const QRectF cur(from.x(), from.y() + (to.y() - from.y()) * t, to.width(), to.height());
@@ -260,19 +344,45 @@ void BoardWidget::paintEvent(QPaintEvent *event)
             const QPixmap &pix = m_gemPix[gem];
             painter.save();
             painter.translate(cur.center());
-            painter.rotate(kShuffleSpinDeg * p * m.spin);
+            painter.rotate(kShuffleSpinDeg * envelope * m.spin);
             painter.scale(scale, scale);
-            painter.drawPixmap(QPointF(-cur.width() / 2.0, -cur.height() / 2.0), pix, QRectF(pix.rect()));
+            painter.drawPixmap(QRectF(-cur.width() / 2.0, -cur.height() / 2.0, cur.width(), cur.height()), pix, QRectF(pix.rect()));
             painter.restore();
         }
     }
 
     // 选中高亮：当前选中的宝石外圈画一层半透明暖色圆角框
     // 主要是为了实现一个好的可视化
+    if (m_popup->state() == QTimeLine::Running) {
+        painter.save();
+        const qreal p = m_popup->currentValue();
+        const qreal pitch = width() * kGridPitch;
+        const qreal x = width() * kGridStart + (m_waveCell.x() + 0.5) * pitch;
+        const qreal y = height() * (kGridStart + (m_waveCell.y() + 0.5) * kGridPitch);
+        const QString label = m_waveNumber > 1
+            ? QStringLiteral("+%1  Combo %2").arg(m_waveScore).arg(m_waveNumber)
+            : QStringLiteral("+%1").arg(m_waveScore);
+        QFont font = painter.font();
+        font.setBold(true);
+        font.setPixelSize(qMax(1, qRound(pitch * 0.32)));
+        painter.setFont(font);
+        const qreal w = qMin(width() * 0.95, painter.fontMetrics().horizontalAdvance(label) + pitch * 0.35);
+        QRectF badge(0, 0, w, pitch * 0.54);
+        badge.moveCenter(QPointF(qBound(w / 2, x, width() - w / 2),
+                                 qMax(pitch * 0.47, y - p * pitch * 0.85)));
+        painter.setOpacity(qMin(1.0, 3 * (1 - p)));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(47, 31, 48, 224));
+        painter.drawRoundedRect(badge, pitch * 0.23, pitch * 0.23);
+        painter.setPen(QColor(255, 238, 164));
+        painter.drawText(badge, Qt::AlignCenter, label);
+        painter.restore();
+    }
+
     if (m_selRow >= 0) {
         const QRectF r = cellRect(m_selRow, m_selCol).adjusted(-1.5, -1.5, 1.5, 1.5);
         painter.setPen(QPen(QColor(226, 140, 20), 2.5));
-        painter.setBrush(QColor(255, 200, 70, 85));
+        painter.setBrush(Qt::NoBrush);
         painter.drawRoundedRect(r, 8, 8);
     }
 }
@@ -308,6 +418,9 @@ bool BoardWidget::isFallingCell(int row, int col) const
 
 void BoardWidget::setSelection(int row, int col)
 {
+    m_pulse->stop();
+    if (row >= 0)
+        m_pulse->start();
     m_selRow = row;
     m_selCol = col;
     update();
@@ -384,7 +497,15 @@ void BoardWidget::startClearPhase()
     int baseScore = 0;
     for (const QVector<CellPos> &group : groups)
         baseScore += ScoreManager::calculateMatchScore(group);
-    emit scored(ScoreManager::calculateComboScore(baseScore, m_cascade + 1));
+    m_waveNumber = m_cascade + 1;
+    m_waveScore = ScoreManager::calculateComboScore(baseScore, m_waveNumber);
+    m_waveCell = QPointF();
+    for (const auto &cell : m_clearCells)
+        m_waveCell += QPointF(cell.col, cell.row);
+    m_waveCell /= qMax(qsizetype(1), m_clearCells.size());
+    m_popup->stop();
+    m_popup->start();
+    emit scored(m_waveScore);
     m_clearTimeline->setCurrentTime(0);
     m_clearTimeline->start();
     update();

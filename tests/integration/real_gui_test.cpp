@@ -17,6 +17,10 @@
 #include "scoremanager.h"
 #include <QApplication>
 #include <QDir>
+#include <QDialog>
+#include <QTimer>
+#include <QStandardPaths>
+#include "playtools.h"
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
@@ -166,6 +170,8 @@ int main(int argc, char** argv)
         if (QString::fromLocal8Bit(argv[i]) == QStringLiteral("--shots") && i + 1 < argc) shotsDir = QString::fromLocal8Bit(argv[++i]);
     }
     QApplication app(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+    app.setApplicationName("GemFlowGuiTest-"+QString::number(app.applicationPid()));
     // The CTest post-build step stages this test executable with its private Qt runtime and plugins beside it.
     const QString appDir = QDir::fromNativeSeparators(QCoreApplication::applicationDirPath());
     const QString progress = ProgressStore::filePath();
@@ -421,6 +427,24 @@ int main(int argc, char** argv)
         expect(later == text && timedPage->m_score == before && timedPage->m_boardWidget->m_selRow == -1, "G10 M03/U01", "真实超时后保持单一失败弹窗与锁定输入，不重复触发结算", QStringLiteral("dialog_unchanged=%1 score_before=%2 score_after=%3 selection_ignored=%4").arg(later == text).arg(before).arg(timedPage->m_score).arg(timedPage->m_boardWidget->m_selRow == -1));
     }
 
+    // 输入发生在截止前，截止时交换动画尚未完成，仍须计入这一整步。
+    timedPage->startLevel(1);
+    setup(tb,crossSrc);
+    timedPage->m_baseRemainingMs=155;
+    timedPage->m_clock.restart();
+    click(tb,4,2,1);click(tb,4,3,1);
+    waitUntil([&]{return timedPage->m_timeUp;});
+    expect(tb->isBusy() && !timedPage->m_settled,"G13","时间耗尽等待本轮");
+    waitUntil([&]{return !tb->isBusy();},15000);
+    expect(timedPage->m_settled && timedPage->m_score>=700 && visibleDialogText(timedPage).contains("完成"),"G14","超时后完整处理交换并通关");
+
+    moves->startLevel(1);
+    const int budget=moves->m_moves;
+    mb->shuffleNow();
+    mb->shuffleNow();
+    waitUntil([&]{return !mb->isBusy();});
+    expect(moves->m_moves==budget-1 && moves->m_score==0 && !MatchEngine::hasMatch(moves->m_board) && MatchEngine::hasPossibleMove(moves->m_board),"G22","主动洗牌期间禁止重复扣步");
+
     std::cout << "\n--- REAL CASUAL MODE ---\n";
     {
         timedPage->hide(); casual->show(); expect(QTest::qWaitForWindowExposed(casual), "G11-window", "真实休闲页显示", QStringLiteral("visible=%1 width=%2 height=%3").arg(casual->isVisible()).arg(casual->width()).arg(casual->height())); QCoreApplication::processEvents();
@@ -436,6 +460,52 @@ int main(int argc, char** argv)
         const bool noPause = casual->findChild<QPushButton*>("pauseBtn") == nullptr;
         expect(ce.valid == 1 && ce.rounds >= 1 && actualAccumScore(ce) == casual->m_score && casual->m_score >= 700 && !noPause && noVisibleDialog(casual), "G11 M04", "真实休闲模式：一次有效交换后累计显示真实各轮 points，有暂停，无步数/限时/自动结算弹窗", QStringLiteral("rounds=%1 points=[%2] score=%3 actual_accum=%4 validSwap=%5 has_pause_button=%6 dialog_visible=%7").arg(ce.rounds).arg(listPoints(ce)).arg(casual->m_score).arg(actualAccumScore(ce)).arg(ce.valid).arg(!noPause).arg(!noVisibleDialog(casual)));
         // Actual back confirmation: Cancel stays on page; Confirm exits.
+        auto pressTool=[](QWidget *page,QString label){
+            for(auto btn:page->findChildren<QPushButton*>())if(btn->text()==label && btn->isEnabled()){
+                QTest::mouseClick(btn,Qt::LeftButton);return true;
+            }
+            return false;
+        };
+        casual->startGame();
+        auto initial=boardString(casual->m_board);
+        pressTool(casual,"提示");
+        auto move=cb->suggestion;
+        expect(move.from>=0 && initial==boardString(casual->m_board),"G15","提示不修改原盘");
+        if(move.from>=0){
+            auto pos=[&](int i){return cellPoint(cb,i/8,i%8).toPoint();};
+            QTest::mousePress(cb,Qt::LeftButton,Qt::NoModifier,pos(move.from));
+            QTest::mouseMove(cb,pos(move.to));
+            QTest::mouseRelease(cb,Qt::LeftButton,Qt::NoModifier,pos(move.to));
+            waitUntil([&]{return !cb->isBusy();},15000);
+            auto finalBoard=boardString(casual->m_board);
+            int finalScore=casual->m_score;
+            expect(finalScore>0 && pressTool(casual,"撤销") && casual->m_score==0 && initial==boardString(casual->m_board),"G16","拖拽后撤销");
+            expect(pressTool(casual,"重做") && casual->m_score==finalScore && finalBoard==boardString(casual->m_board),"G17","重做恢复分数和棋盘");
+            bool replay=false;
+            QTimer::singleShot(150,casual,[&]{
+                if(auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())){
+                    replay=pressTool(dialog,"播放") && pressTool(dialog,"暂停") && pressTool(dialog,"下一步") && pressTool(dialog,"上一步");
+                    dialog->accept();
+                }
+            });
+            if(!pressTool(casual,"回放"))pump(200);
+            expect(replay && finalBoard==boardString(casual->m_board) && finalScore==casual->m_score,"G18","回放只读");
+            pressTool(casual,"保存退出");
+            auto saved=Session::load(ModeId::Casual);
+            casual->startGame();
+            if(saved)casual->restoreGame(*saved);
+            expect(saved && finalScore==casual->m_score && finalBoard==boardString(casual->m_board),"G19","保存重开恢复");
+            QFile::remove(Session::path(ModeId::Casual));
+            cb->shuffleNow();casual->startGame();auto fresh=boardString(casual->m_board);pump(750);
+            expect(!cb->isBusy() && casual->m_score==0 && fresh==boardString(casual->m_board),"G20","洗牌中重开取消旧时间轴");
+        }
+        // 构造第 20 轮下落结束但仍有三连的边界。
+        casual->startGame();
+        for(int col=0;col<3;col++)casual->m_board.setCell(0,col,Red);
+        cb->m_cascade=MatchEngine::kMaxCascade-1;
+        cb->onFallFinished();
+        waitUntil([&]{return !cb->isBusy();});
+        expect(!MatchEngine::hasMatch(casual->m_board) && MatchEngine::hasPossibleMove(casual->m_board),"G21","级联上限后可操作");
         clickButton(casual,QStringLiteral("pauseBtn"));
         expect(visibleDialogText(casual).contains("游戏暂停中"),"G11 pause","休闲暂停弹窗可见");
         clickDialogButton(casual,QStringLiteral("dialogConfirmBtn"));

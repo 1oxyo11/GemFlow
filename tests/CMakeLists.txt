@@ -129,3 +129,14 @@ if(GEMFLOW_BUILD_REAL_TESTS AND TARGET Qt6::Core AND PROJECT_NAME STREQUAL "GemF
             LABELS real TIMEOUT 110)
     endif()
 endif()
+if(TARGET GemFlowLogicUnderTest)
+    add_executable(gem_wave integration/wave.cpp ${GEMFLOW_GAME_DIR}/session.cpp)
+    target_link_libraries(gem_wave PRIVATE GemFlowLogicUnderTest)
+    target_compile_features(gem_wave PRIVATE cxx_std_17)
+    set_target_properties(gem_wave PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wave/$<CONFIG>")
+    add_custom_command(TARGET gem_wave POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${PROJECT_SOURCE_DIR}/config/scoring.json" "$<TARGET_FILE_DIR:gem_wave>/scoring.json")
+    add_test(NAME gem_wave COMMAND gem_wave)
+    set_tests_properties(gem_wave PROPERTIES LABELS real
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()

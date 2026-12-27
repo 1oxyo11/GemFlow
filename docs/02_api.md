@@ -1,39 +1,22 @@
-# 02 模块接口与联调
+# 接口与协作
 
-以当前 `game/*.h`、`pages/*.h` 的声明和实现为准。旧 `IGameController` 仅保留为[初始接口草案](original/include/gem/contract.hpp)，不是当前生产接口。
-
-## 数据与算法
-
-| 类/函数 | 职责与约定 |
+| 调用 | 契约 |
 |---|---|
-| `GemBoard::generate()` | 随机填充无初始三连的棋盘；页面另外检查可行交换 |
-| `at(row,col)` / `setCell(row,col,gem)` | 行列从0开始，调用方保证合法坐标；普通颜色0～5，Empty为6 |
-| `swapCells(r1,c1,r2,c2)` | 仅交换数据，不检查邻接或有效性 |
-| `MatchEngine::findGroups(const GemBoard&)` | 返回 `QVector<QVector<CellPos>>`，每组坐标去重，组间不重叠 |
-| `hasMatch(board)` / `hasPossibleMove(board)` | 判断匹配与可行交换；后一项以稳定满盘为主要使用场景，不修改原棋盘 |
-| `clearCells(board,cells)` | 指定格置 Empty |
-| `dropAndRefill(board)` | 原地压缩并补充，返回 `FallMove{row,col,fromRow}`；负起始行代表新增宝石 |
-| `shuffle(board,maxAttempts=50)` | 有限次重排及重新生成；返回成功/失败，失败时不能假定棋盘稳定 |
-| `ScoreManager::calculateMatchScore(group)` / `calculateComboScore(base,combo)` | 计算单组基础分与整轮连击分 |
-| `settle(actualScore,remainingMoves,level)` / `settleTimed(actualScore,remainingSeconds,level)` | 返回 `SettleResult`，奖励在实际得分达到目标后才计入 |
-| `ProgressStore::markCleared(mode,level,stars,finalScore)` | 保存对应模式关卡进度；`isCleared`、`isUnlocked` 查询 |
+| GemBoard::generate(seed) | 非零种子可复现，0 从系统随机源取种子。setCell 会清特殊属性，put 可同时指定属性 |
+| ScoreManager::setup(board,level,seed) | 生成稳定盘再应用配置，关卡从 1 计 |
+| MatchEngine::resolve(board,from,to) | 传入交换后的盘和扁平端点，级联省略端点。Wave 含命中、生成、触发、效果、未乘倍率分和重力前盘 |
+| MatchEngine::hint(board,first) | 返回 Move，from 为 -1 表示无解。first 只找第一步 |
+| MatchEngine::shuffle(board) | 返回成功标记，失败保留原盘与随机状态 |
+| Session::save / load | 返回 bool / optional。版本 1，校验模式、预算、等级、分数、随机状态、64 格范围与可玩性 |
+| PlayTools::reset / load | 新局或读档时建立历史起点，限时恢复剩余毫秒 |
 
-## 棋盘控件与页面
+## 音效同学接入点
 
-`BoardWidget(GemBoard*, QWidget*)` 使用页面持有的棋盘。`resetForNewGame()` 重置动画/选择，`setInputEnabled(bool)` 控制输入，`isBusy()` 查询动画阶段。
+在各页面创建真实 BoardWidget 时连接一次，使用接收对象作为 Qt 连接上下文。回放临时棋盘无需接入。
 
-| 信号 | 用途 |
-|---|---|
-| `validSwap()` | 页面确认有效交换，步数模式扣一步 |
-| `scored(int points)` | 每轮消除计分，页面累加 |
-| `turnFinished()` | 一次交换的级联结束；页面据此结算，发生在自动洗牌之前 |
-| `boardShuffled()` | 洗牌动画结束 |
-| `boardIdle()` | 回到空闲，限时模式可在超时后补做结算 |
+- validSwap 和 rejectedSwap 表示确认有效和开始回弹。manualShuffle 表示主动洗牌已成功。
+- waveEffects(created, triggered, iceHits) 给出本轮生成、触发、破冰格数。scored(points) 每轮一次，已乘倍率。不要从绘制事件触发播放。
+- turnFinished 表示整步结束，boardShuffled 表示洗牌动画完成，boardIdle 也会在无效交换后发出，不能作为有效步计数。
+- 通关失败可从 MovesPage / TimedPage 的 showSettlement 读取 SettleResult::passed。暂未增加独立选中、通关、失败音频接口。设置页可在非音频选项后加入真实音频控件。本轮未改音频实现、资源或音量存储。
 
-`MovesPage::startLevel(int)`、`TimedPage::startLevel(int)`、`CasualPage::startGame()` 初始化各自对局。限时页通过 QElapsedTimer 与 QTimer 管理时间。当前没有独立的同步整回合 API，不能用历史契约的 snapshot/events 假定正式代码提供此能力。
-
-## 测试与配置接口
-
-参考侧棋盘 `0=空，1..6=颜色`，游戏侧 `0..5=颜色，6=Empty`；参考坐标 `(x,y)` 转为游戏 `(row=y,col=x)`。比较 `findGroups` 时既核对坐标并集，也检查原始分组和重复坐标；`dropAndRefill` 可用位移表和补充后的棋盘核对保序，纯下落测试不能直接比较含随机补充的整盘。固定随机源当前缺失，后续共同确定最小测试接入方式。
-
-计分配置以程序目录同名文件覆盖内置资源，关卡进度存 `progress.json`；这与完整对局存档不同。测试计分或进度时隔离外部配置和真实用户进度文件，避免污染正常存档。
+关卡进度沿用程序目录 progress.json，需写权限。当前局另存到 Qt AppLocalDataLocation 下 game-0/1/2.json，分别为步数、限时、休闲。检查点使用 QSaveFile 原子替换，损坏槽不可继续。QSettings 存放 fast、autoHint、contrast 与 best。

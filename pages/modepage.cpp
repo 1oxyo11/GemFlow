@@ -1,3 +1,4 @@
+#include "art.h"
 #include "modepage.h"
 
 #include <QHBoxLayout>
@@ -6,9 +7,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-ModePage::ModePage(QWidget *parent)
-    : BasicLayout(parent)
-{
+ModePage::ModePage(QWidget *parent) : BasicLayout(parent) {
     QLabel *title = new QLabel("选择模式");
     title->setObjectName("pageTitle");
     title->setAlignment(Qt::AlignCenter);
@@ -19,19 +18,23 @@ ModePage::ModePage(QWidget *parent)
         btn->setObjectName("modeBtn");
         return btn;
     };
-    QPushButton* fnq = new QPushButton();
-    fnq->setFixedSize(34,34);
+    QPushButton *fnq = new QPushButton();
+    fnq->setFixedSize(114, 36);
+    fnq->setText("玩法说明");
     fnq->setCursor(Qt::PointingHandCursor);
-    fnq->setIcon(QIcon(":/icons/fnq.png"));
-    fnq->setIconSize(QSize(32,32));
+    fnq->setIcon(QIcon(Art::pix(":/icons/fnq.png")));
+    fnq->setIconSize(QSize(32, 32));
     // 自身样式表优先于 content 的通用 QPushButton 规则。
     // padding 必须清零：content 里 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示
-    fnq->setStyleSheet("background: transparent; padding: 0px;");
+    fnq->setStyleSheet("background:#fff9ec; padding:0px;");
     connect(fnq, &QPushButton::clicked, this, &ModePage::fnqClicked);
     // fnq 图标按钮放左上角：横向一行 + 右侧 stretch，写法同 MovesPage 的返回/暂停按钮
     QHBoxLayout *topRow = new QHBoxLayout();
     topRow->addWidget(fnq);
     topRow->addStretch();
+    auto home = makeArtButton(":/ui/back_btn.png", QSize(106, 32));
+    connect(home, &QPushButton::clicked, this, &ModePage::homeClicked);
+    topRow->addWidget(home);
     m_contentLayout->addLayout(topRow);
     m_contentLayout->addStretch();
     m_contentLayout->addWidget(title);

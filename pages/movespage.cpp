@@ -1,3 +1,10 @@
+#include "boardarea.h"
+#include "art.h"
+#include "playtools.h"
+#include <QSettings>
+#include <QMessageBox>
+#include <QScreen>
+#include <QGuiApplication>
 #include "movespage.h"
 #include "boardwidget.h"
 #include "confirmdialog.h"
@@ -35,7 +42,7 @@ public:
     explicit LevelBanner(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/level_banner.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/level_banner.png"));
         // 纯展示控件，不拦截鼠标，点横幅不会挡住页面其他交互
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
@@ -78,12 +85,14 @@ public:
     explicit HudPlate(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/hud_plate.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/hud_plate.png"));
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
 
+    bool low = false;
     void setValues(int moves, int score, int target)
     {
+        low = moves <= 3;
         m_movesText = QStringLiteral("步数 %1").arg(moves);
         m_scoreText = QStringLiteral("分数 %1").arg(score);
         m_targetText = QStringLiteral("目标 %1").arg(target);
@@ -107,6 +116,7 @@ protected:
         font.setPixelSize(qRound(height() * 0.28)); // 294x84 时约 24px
         painter.setFont(font);
         painter.setPen(QColor("#2b2b2b"));
+        painter.setPen(QColor(low ? "#b32822" : "#164751"));
         painter.drawText(left, Qt::AlignCenter, m_movesText);
 
         // 分数从约 22px 起；3 位数以内原样，4~5 位数按比例缩到右半净宽（约 98px）以内，不压装饰星
@@ -116,6 +126,7 @@ protected:
         if (scoreW > scoreMaxW)
             font.setPixelSize(qMax(10, int(font.pixelSize() * scoreMaxW / scoreW)));
         painter.setFont(font);
+        painter.setPen(QColor("#87421a"));
         painter.drawText(scoreRect, Qt::AlignCenter, m_scoreText);
 
         font.setPixelSize(qRound(height() * 0.19)); // 约 16px：次要信息小一号、颜色浅一点
@@ -135,10 +146,8 @@ private:
 MovesPage::MovesPage(QWidget *parent)
     : BasicLayout(parent)
 {
-    constexpr int kBoardSize = 420;
     m_boardWidget = new BoardWidget(&m_board);
     m_boardWidget->setObjectName("board");
-    m_boardWidget->setFixedSize(kBoardSize, kBoardSize);
 
     // 洗牌提示浮层：挂在棋盘控件上，死局自动洗牌结束时盖在棋盘中央显示 1.2 秒（不拦鼠标）
     m_shuffleToast = new QLabel(QStringLiteral("棋盘已重新排列"), m_boardWidget);
@@ -153,7 +162,7 @@ MovesPage::MovesPage(QWidget *parent)
     // 顶部关卡横幅：放在内容区最上面，300x169（保持素材 16:9）
     LevelBanner *banner = new LevelBanner();
     banner->setObjectName("levelBanner");
-    banner->setFixedSize(300, 169);
+    banner->setFixedSize(200, 112);
     m_banner = banner;
 
     // 左上角的圆形返回图标，写法同 ModePage 的 fnq 图标按钮
@@ -161,7 +170,7 @@ MovesPage::MovesPage(QWidget *parent)
     back->setObjectName("backBtn");
     back->setFixedSize(32, 32);
     back->setCursor(Qt::PointingHandCursor);
-    back->setIcon(QIcon(":/icons/back.png"));
+    back->setIcon(QIcon(Art::pix(":/icons/back.png")));
     back->setIconSize(QSize(32, 32));
     // padding 必须清零：content 通用 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示
     back->setStyleSheet("background: transparent; padding: 0px;");
@@ -170,6 +179,8 @@ MovesPage::MovesPage(QWidget *parent)
     m_exitDialog = new ConfirmDialog(this);
     connect(m_exitDialog, &ConfirmDialog::confirmed, this, &MovesPage::backClicked);
     connect(back, &QPushButton::clicked, this, [this]() {
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         m_exitDialog->showMessage(QStringLiteral("是否要退出游戏？\n直接退出会导致当前记录丢失。"));
     });
 
@@ -178,7 +189,7 @@ MovesPage::MovesPage(QWidget *parent)
     pause->setObjectName("pauseBtn");
     pause->setFixedSize(32, 32);
     pause->setCursor(Qt::PointingHandCursor);
-    pause->setIcon(QIcon(":/icons/pause.png"));
+    pause->setIcon(QIcon(Art::pix(":/icons/pause.png")));
     pause->setIconSize(QSize(32, 32));
     // padding 必须清零，原因同返回按钮
     pause->setStyleSheet("background: transparent; padding: 0px;");
@@ -188,29 +199,33 @@ MovesPage::MovesPage(QWidget *parent)
     m_pauseDialog = new ConfirmDialog(this);
     m_pauseDialog->setConfirmButton(":/ui/continue_btn.png");
     m_pauseDialog->setCancelButton(QString());
-    connect(m_pauseDialog, &ConfirmDialog::confirmed, this, [pause]() {
-        pause->setIcon(QIcon(":/icons/pause.png"));
-    });
+    connect(m_pauseDialog, &ConfirmDialog::confirmed, this,
+            [pause]() { pause->setIcon(QIcon(Art::pix(":/icons/pause.png"))); });
     connect(pause, &QPushButton::clicked, this, [this, pause]() {
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         // 暂停期间遮罩挡住底下所有点击，棋盘交互自然被冻结
-        pause->setIcon(QIcon(":/icons/play.png"));
+        pause->setIcon(QIcon(Art::pix(":/icons/play.png")));
         m_pauseDialog->showMessage(QStringLiteral("游戏暂停中"));
     });
 
-    // 通关结算弹窗：竖版星级边框（1/2/3 星三张素材，按结算星数选图），只有"确定"一个美术按钮，
-    // 点确定后关弹窗并发 confirmed → 这里转成 backClicked 由 Widget 切回关卡选择
     m_starDialog = new StarDialog(this);
-    connect(m_starDialog, &StarDialog::confirmed, this, &MovesPage::backClicked);
-
-    // 失败结算弹窗：复用横向 ConfirmDialog，只保留"确定"按钮（默认美术图 confirm_btn），连接同上
+    connect(m_starDialog, &StarDialog::confirmed, this, [this] {
+        if (m_level < 6)
+            startLevel(m_level + 1);
+        else
+            emit backClicked();
+    });
+    connect(m_starDialog, &StarDialog::returnRequested, this, &MovesPage::backClicked);
     m_resultDialog = new ConfirmDialog(this);
-    m_resultDialog->setCancelButton(QString());
-    connect(m_resultDialog, &ConfirmDialog::confirmed, this, &MovesPage::backClicked);
+    m_resultDialog->useRetryActions();
+    connect(m_resultDialog, &ConfirmDialog::confirmed, this, [this] { startLevel(m_level); });
+    connect(m_resultDialog, &ConfirmDialog::canceled, this, &MovesPage::backClicked);
 
     // 棋盘上方信息板：步数 + 分数 + 目标分共用一块石牌背景，294x84（保持裁边后素材 3.5:1）
     HudPlate *hud = new HudPlate();
     hud->setObjectName("hudPlate");
-    hud->setFixedSize(294, 84);
+    hud->setFixedSize(266, 76);
     m_hud = hud;
     QHBoxLayout *hudRow = new QHBoxLayout();
     hudRow->addStretch();
@@ -227,10 +242,8 @@ MovesPage::MovesPage(QWidget *parent)
     topRow->addStretch();
     m_contentLayout->addLayout(topRow);
     m_contentLayout->addWidget(m_banner, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
     m_contentLayout->addLayout(hudRow);
-    m_contentLayout->addWidget(m_boardWidget, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
+    m_contentLayout->addWidget(new BoardArea(m_boardWidget), 1);
 
     // 棋盘只负责动画和交互，步数/分数由本页维护：
     // 有效交换（滑完确认有匹配）扣 1 步，无效交换不发信号不扣；
@@ -250,16 +263,30 @@ MovesPage::MovesPage(QWidget *parent)
     // 死局自动洗牌由棋盘控件完成（不扣步数、不改分数），这里只负责弹提示
     connect(m_boardWidget, &BoardWidget::boardShuffled, this, &MovesPage::showShuffleToast);
 
+    tools = new PlayTools(m_boardWidget, ModeId::Moves, this);
+    m_contentLayout->addWidget(tools);
+    tools->capture = [this] { return Snapshot{m_board, ModeId::Moves, m_level, m_score, m_moves}; };
+    tools->restore = [this](const Snapshot &s) {
+        m_boardWidget->resetForNewGame();
+        m_board = s.board;
+        m_score = s.score;
+        m_moves = s.budget;
+        m_shuffleToast->hide();
+        updateHud();
+    };
+    tools->restart = [this] { startLevel(m_level); };
+    tools->saved = [this] { emit savedGame(); };
+    connect(m_boardWidget, &BoardWidget::manualShuffle, this, [this] {
+        --m_moves;
+        updateHud();
+    });
     startLevel(1);
 }
 
 void MovesPage::startLevel(int level)
 {
     // 可能在上次动画播到一半时退出重进：先换新盘，再让棋盘停掉时间轴、清空动画状态
-    m_board.generate();
-    // 极小概率首盘即死局：直接洗牌重排到盘面无匹配且有可行交换再开局
-    if (!MatchEngine::hasPossibleMove(m_board))
-        MatchEngine::shuffle(m_board);
+    ScoreManager::setup(m_board, level);
     m_boardWidget->resetForNewGame();
     static_cast<LevelBanner *>(m_banner)->setTitle(levelTitle(level));
     // 步数、目标分都来自计分配置（config/scoring.json 的 levels 表），不在代码里写死
@@ -274,10 +301,13 @@ void MovesPage::startLevel(int level)
     m_toastTimer->stop();
     m_shuffleToast->hide();
     m_boardWidget->setInputEnabled(true);
+    tools->reset();
 }
 
 void MovesPage::updateHud()
 {
+    if (tools)
+        tools->refresh();
     static_cast<HudPlate *>(m_hud)->setValues(m_moves, m_score, m_targetScore);
 }
 
@@ -306,8 +336,9 @@ void MovesPage::onTurnFinished()
     m_boardWidget->setInputEnabled(false); // 冻结棋盘：结算弹窗期间不能再操作，死局洗牌也会被跳过
     const SettleResult result = ScoreManager::settle(m_score, m_moves, m_level);
     // 先落盘再弹窗：弹窗点"确定"会切回关卡选择页，那里 showEvent 重新读 progress.json 就能看到新解锁的关卡
-    if (result.passed)
-        ProgressStore::markCleared(ProgressStore::Mode::Moves, result.level, result.stars, result.finalScore);
+    if (result.passed && !ProgressStore::markCleared(ProgressStore::Mode::Moves, result.level, result.stars,
+                                                     result.finalScore))
+        QMessageBox::warning(this, "成绩未写入", "关卡成绩仅在本次运行中有效。请检查程序目录写入权限。");
     showSettlement(result);
 }
 
@@ -318,11 +349,18 @@ void MovesPage::onTurnFinished()
 void MovesPage::showSettlement(const SettleResult &result)
 {
     if (result.passed) {
-        m_starDialog->showResult(QStringLiteral("%1完成！").arg(levelTitle(result.level)), result.stars,
-                                 result.finalScore, result.actualScore, result.moveBonus);
+        m_starDialog->setFinal(result.level == 6);
+        m_starDialog->showResult(result.level == 6 ? QStringLiteral("全部完成！")
+                                                   : QStringLiteral("%1完成！").arg(levelTitle(result.level)),
+                                 result.stars, result.finalScore, result.actualScore, result.moveBonus);
         return;
     }
     m_resultDialog->showMessage(QStringLiteral("步数用尽，挑战失败\n得分 %1 / 目标 %2")
                                     .arg(result.actualScore)
                                     .arg(result.targetScore));
+}
+
+void MovesPage::restoreGame(const Snapshot &s) {
+    startLevel(s.level);
+    tools->load(s);
 }

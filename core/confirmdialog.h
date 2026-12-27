@@ -19,6 +19,7 @@ class ConfirmDialog : public QWidget
 public:
     explicit ConfirmDialog(QWidget *parent = nullptr);
 
+    void useRetryActions();
     void showMessage(const QString &message);
     // 换主/次按钮的美术字图片（142x32 同规格）；传空路径则隐藏该按钮
     void setConfirmButton(const QString &iconPath);

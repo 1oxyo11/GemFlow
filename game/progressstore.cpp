@@ -19,20 +19,17 @@ struct Store {
     QMap<int, LevelRecord> cleared[2];
 };
 
-Store &store()
-{
+Store &store() {
     static Store s;
     return s;
 }
 
-int modeIndex(ProgressStore::Mode mode)
-{
+int modeIndex(ProgressStore::Mode mode) {
     return mode == ProgressStore::Mode::Timed ? 1 : 0;
 }
 
 // 解析 progress.json 里某一节的关卡表（"levels" 或 "timedLevels"），任何非法项直接跳过
-void loadSection(const QJsonObject &root, const char *key, QMap<int, LevelRecord> &cleared)
-{
+void loadSection(const QJsonObject &root, const char *key, QMap<int, LevelRecord> &cleared) {
     cleared.clear();
     const QJsonObject levels = root.value(QLatin1String(key)).toObject();
     for (auto it = levels.constBegin(); it != levels.constEnd(); ++it) {
@@ -51,8 +48,7 @@ void loadSection(const QJsonObject &root, const char *key, QMap<int, LevelRecord
 }
 
 // 从 progress.json 重新构建内存表：清空后分两节解析
-void load(Store &s)
-{
+void load(Store &s) {
     s.cleared[0].clear();
     s.cleared[1].clear();
     s.loaded = true;
@@ -66,15 +62,13 @@ void load(Store &s)
     loadSection(doc.object(), "timedLevels", s.cleared[1]);
 }
 
-void ensureLoaded()
-{
+void ensureLoaded() {
     if (!store().loaded)
         load(store());
 }
 
 // 一节的关卡表转 JSON 对象（没通关的一节就是空对象）
-QJsonObject sectionToJson(const QMap<int, LevelRecord> &cleared)
-{
+QJsonObject sectionToJson(const QMap<int, LevelRecord> &cleared) {
     QJsonObject levels;
     for (auto it = cleared.constBegin(); it != cleared.constEnd(); ++it) {
         QJsonObject rec;
@@ -87,50 +81,48 @@ QJsonObject sectionToJson(const QMap<int, LevelRecord> &cleared)
 }
 
 // 全量写回（两节都写）：QSaveFile 先写临时文件再原子替换，写一半崩了也不会留下半截 JSON
-void save()
-{
+bool save() {
     const Store &s = store();
     QJsonObject root;
     root.insert(QStringLiteral("levels"), sectionToJson(s.cleared[0]));
     root.insert(QStringLiteral("timedLevels"), sectionToJson(s.cleared[1]));
     QSaveFile file(ProgressStore::filePath());
-    if (!file.open(QIODevice::WriteOnly))
-        return;
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    file.commit();
+    auto bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
-}
+} // namespace
 
-QString ProgressStore::filePath()
-{
+QString ProgressStore::filePath() {
     return QCoreApplication::applicationDirPath() + QStringLiteral("/progress.json");
 }
 
-void ProgressStore::reload()
-{
+void ProgressStore::reload() {
     load(store());
 }
 
-bool ProgressStore::isCleared(Mode mode, int level)
-{
+bool ProgressStore::isCleared(Mode mode, int level) {
     ensureLoaded();
     return store().cleared[modeIndex(mode)].contains(level);
 }
 
-bool ProgressStore::isUnlocked(Mode mode, int level)
-{
+bool ProgressStore::isUnlocked(Mode mode, int level) {
     if (level == 1)
         return true; // 第一关永远可玩
     return level > 1 && isCleared(mode, level - 1);
 }
 
-void ProgressStore::markCleared(Mode mode, int level, int stars, int finalScore)
-{
+bool ProgressStore::markCleared(Mode mode, int level, int stars, int finalScore) {
     if (level < 1)
-        return;
+        return false;
     ensureLoaded();
     LevelRecord &rec = store().cleared[modeIndex(mode)][level]; // 首次通关默认 0 星 0 分
-    rec.stars = qMax(rec.stars, qBound(0, stars, 3)); // 重玩同一关只升不降
+    rec.stars = qMax(rec.stars, qBound(0, stars, 3));           // 重玩同一关只升不降
     rec.bestScore = qMax(rec.bestScore, finalScore);
-    save();
+    return save();
+}
+
+ProgressStore::Result ProgressStore::result(Mode mode, int level) {
+    ensureLoaded();
+    const auto record = store().cleared[modeIndex(mode)].value(level);
+    return {record.stars, record.bestScore};
 }

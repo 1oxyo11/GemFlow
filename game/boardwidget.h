@@ -1,6 +1,7 @@
 #ifndef BOARDWIDGET_H
 #define BOARDWIDGET_H
 
+#include <functional>
 #include <QPointF>
 #include <QPixmap>
 #include <QVector>
@@ -14,7 +15,7 @@ class QTimeLine;
 // 鼠标交互：左键点一颗选中（高亮），再点上下左右相邻的一颗就把两颗交换（先改数据，再播 200ms 滑动动画）；
 // 点不相邻的改成选中新那颗，重复点同一颗或点棋盘格线外取消选中。
 // 交换滑动结束后交给 MatchEngine 判定：没有匹配就换回原位并滑回；有匹配就进入结算循环：
-// 消除（180ms 缩小淡出）→ 清空并下落补充（单格 220ms）→ 间隔 80ms 再扫描，有级联继续，直到盘面稳定。
+// 消除（180ms 缩小淡出）→ 清空并下落补充（按距离与速度设置时长）→ 间隔 80ms 再扫描，有级联继续，直到盘面稳定。
 // 整轮消除结束（且输入未被禁用）后做死局检测：棋盘没有任何可行交换时自动洗牌
 // （640ms 动画：宝石缩小、旋转并沿弧线交错滑到新位置，结束时恢复原大小并发出 boardShuffled）。
 // 本控件只管棋盘和动画，步数和分数由外部（MovesPage）通过 validSwap / scored 信号维护
@@ -28,7 +29,13 @@ public:
     void setInputEnabled(bool enabled); // 置 false 时忽略点击并取消选中（步数用尽、限时结束等）
     bool isBusy() const;                // 是否正在播交换/消除/下落/级联间隔/洗牌动画（不是 Idle 就是忙）
 
-signals:
+    void suggest();
+    void shuffleNow();
+    std::function<bool()> allow = []() { return true; };
+  signals:
+    void manualShuffle();
+    void waveEffects(int created, int triggered, int iceHits);
+    void rejectedSwap();
     void validSwap();      // 交换滑完并确认能形成匹配（无效交换滑回原位不发）
     void scored(int points); // 一轮消除判定完成时发一次：本轮基础分之和 × 连击倍率（ScoreManager 计算）
     void turnFinished();   // 一次交换引发的全部消除/级联结束、盘面稳定时发一次（死局洗牌之前），页面据此判断通关/失败
@@ -36,8 +43,13 @@ signals:
     void boardIdle();      // 棋盘从任意动画阶段回到空闲时发一次（有效交换走 turnFinished 后再发、无效交换回弹完发、洗牌完发）；限时模式时间归零后靠它补做结算
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
+  void hideEvent(QHideEvent *) override;
+  void showEvent(QShowEvent *) override;
+  void mouseMoveEvent(QMouseEvent *) override;
+  void mouseReleaseEvent(QMouseEvent *) override;
+  void leaveEvent(QEvent *) override;
+  void paintEvent(QPaintEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
 
 private:
     // 当前播放阶段：只要不是 Idle 就不接受鼠标点击
@@ -65,8 +77,6 @@ private:
         bool running = false;
         int row1 = -1, col1 = -1;   // 交换前被选中的格子
         int row2 = -1, col2 = -1;   // 交换前点中的相邻格子
-        QPointF startPos1, endPos1; // 原 cell1 的宝石：cell1 画布左上角 → cell2 画布左上角
-        QPointF startPos2, endPos2; // 原 cell2 的宝石：cell2 画布左上角 → cell1 画布左上角
         qreal progress = 0.0;       // 动画进度 0~1
     };
 
@@ -87,6 +97,21 @@ private:
     bool isFallingCell(int row, int col) const;
 
     GemBoard *m_model;
+    Wave wave;
+    Move suggestion;
+    int hover = -1;
+    QPointF press;
+    bool capped = false;
+    bool contrast = false;
+    bool dragging = false, manual = false;
+    QTimer *idle, *gap;
+    void exchange(int i, int j);
+    void badge(QPainter &p, QRectF r, int i);
+    QTimeLine *m_pulse = nullptr;
+    QTimeLine *m_popup = nullptr;
+    int m_waveScore = 0;
+    int m_waveNumber = 0;
+    QPointF m_waveCell;
     int m_selRow = -1;   // 当前选中的行，-1 表示没有选中
     int m_selCol = -1;   // 当前选中的列
     Phase m_phase = Phase::Idle;

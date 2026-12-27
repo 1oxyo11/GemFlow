@@ -1,3 +1,10 @@
+#include "boardarea.h"
+#include "art.h"
+#include "playtools.h"
+#include <QSettings>
+#include <QMessageBox>
+#include <QScreen>
+#include <QGuiApplication>
 #include "casualpage.h"
 #include "boardwidget.h"
 #include "confirmdialog.h"
@@ -25,7 +32,7 @@ public:
     explicit Banner(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/level_banner.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/level_banner.png"));
         // 纯展示控件，不拦截鼠标，点横幅不会挡住页面其他交互
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
@@ -71,7 +78,7 @@ public:
     explicit ScorePlate(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/hud_plate.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/hud_plate.png"));
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
 
@@ -111,10 +118,8 @@ private:
 CasualPage::CasualPage(QWidget *parent)
     : BasicLayout(parent)
 {
-    constexpr int kBoardSize = 420;
     m_boardWidget = new BoardWidget(&m_board);
     m_boardWidget->setObjectName("board");
-    m_boardWidget->setFixedSize(kBoardSize, kBoardSize);
 
     // 洗牌提示浮层：挂在棋盘控件上，死局自动洗牌结束时盖在棋盘中央显示 1.2 秒（不拦鼠标）
     m_shuffleToast = new QLabel(QStringLiteral("棋盘已重新排列"), m_boardWidget);
@@ -129,7 +134,7 @@ CasualPage::CasualPage(QWidget *parent)
     // 顶部横幅：放在内容区最上面，300x169（保持素材 16:9）
     Banner *banner = new Banner();
     banner->setObjectName("levelBanner");
-    banner->setFixedSize(300, 169);
+    banner->setFixedSize(200, 112);
     banner->setTitle(QStringLiteral("休闲模式"));
     m_banner = banner;
 
@@ -138,7 +143,7 @@ CasualPage::CasualPage(QWidget *parent)
     back->setObjectName("backBtn");
     back->setFixedSize(32, 32);
     back->setCursor(Qt::PointingHandCursor);
-    back->setIcon(QIcon(":/icons/back.png"));
+    back->setIcon(QIcon(Art::pix(":/icons/back.png")));
     back->setIconSize(QSize(32, 32));
     // padding 必须清零：content 通用 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示
     back->setStyleSheet("background: transparent; padding: 0px;");
@@ -147,13 +152,15 @@ CasualPage::CasualPage(QWidget *parent)
     m_exitDialog = new ConfirmDialog(this);
     connect(m_exitDialog, &ConfirmDialog::confirmed, this, &CasualPage::backClicked);
     connect(back, &QPushButton::clicked, this, [this]() {
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         m_exitDialog->showMessage(QStringLiteral("是否要退出游戏？\n直接退出会导致当前记录丢失。"));
     });
 
     // 棋盘上方信息板：只有分数一项，294x84（保持裁边后素材 3.5:1）
     ScorePlate *hud = new ScorePlate();
     hud->setObjectName("hudPlate");
-    hud->setFixedSize(294, 84);
+    hud->setFixedSize(266, 76);
     m_hud = hud;
     QHBoxLayout *hudRow = new QHBoxLayout();
     hudRow->addStretch();
@@ -167,10 +174,8 @@ CasualPage::CasualPage(QWidget *parent)
     topRow->addStretch();
     m_contentLayout->addLayout(topRow);
     m_contentLayout->addWidget(m_banner, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
     m_contentLayout->addLayout(hudRow);
-    m_contentLayout->addWidget(m_boardWidget, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
+    m_contentLayout->addWidget(new BoardArea(m_boardWidget), 1);
 
     // 棋盘只负责动画和交互，分数由本页维护：每轮消除得分（已含连击倍率）累加进实际消除得分。
     // 休闲模式不接 validSwap（无步数）、不接 turnFinished（不判胜负、不结算），得分没有上限也不会锁输入；
@@ -181,6 +186,44 @@ CasualPage::CasualPage(QWidget *parent)
     });
     connect(m_boardWidget, &BoardWidget::boardShuffled, this, &CasualPage::showShuffleToast);
 
+    tools = new PlayTools(m_boardWidget, ModeId::Casual, this);
+    m_contentLayout->addWidget(tools);
+    tools->capture = [this] { return Snapshot{m_board, ModeId::Casual, 1, m_score, 0}; };
+    tools->restore = [this](const Snapshot &s) {
+        m_boardWidget->resetForNewGame();
+        m_board = s.board;
+        m_score = s.score;
+
+        m_shuffleToast->hide();
+        updateHud();
+    };
+    tools->restart = [this] { startGame(); };
+    tools->saved = [this] { emit savedGame(); };
+    auto pause = new QPushButton("暂停");
+    pause->setObjectName("pauseBtn");
+    topRow->insertWidget(1, pause);
+    auto dialog = new ConfirmDialog(this);
+    dialog->setCancelButton({});
+    dialog->setConfirmButton(":/ui/continue_btn.png");
+    connect(pause, &QPushButton::clicked, this, [this, dialog] {
+        if (!m_boardWidget->isBusy())
+            dialog->showMessage("游戏暂停中");
+    });
+    auto finish = new QPushButton("结束本局");
+    topRow->addWidget(finish);
+    connect(finish, &QPushButton::clicked, this, [this] {
+        if (m_boardWidget->isBusy())
+            return;
+        QSettings settings;
+        int best = settings.value("best", 0).toInt();
+        settings.setValue("best", qMax(best, m_score));
+        QMessageBox::information(this, "休闲结算",
+                                 QString("本局 %1 分    最高 %2 分%3")
+                                     .arg(m_score)
+                                     .arg(qMax(best, m_score))
+                                     .arg(m_score > best ? "\n刷新纪录！" : ""));
+        emit backClicked();
+    });
     startGame();
 }
 
@@ -188,19 +231,19 @@ void CasualPage::startGame()
 {
     // 可能在上次动画播到一半时退出重进：先换新盘，再让棋盘停掉时间轴、清空动画状态
     m_board.generate();
-    // 极小概率首盘即死局：直接洗牌重排到盘面无匹配且有可行交换再开局
-    if (!MatchEngine::hasPossibleMove(m_board))
-        MatchEngine::shuffle(m_board);
     m_boardWidget->resetForNewGame();
     m_score = 0;
     updateHud();
     m_toastTimer->stop();
     m_shuffleToast->hide();
     m_boardWidget->setInputEnabled(true);
+    tools->reset();
 }
 
 void CasualPage::updateHud()
 {
+    if (tools)
+        tools->refresh();
     static_cast<ScorePlate *>(m_hud)->setScore(m_score);
 }
 
@@ -212,4 +255,9 @@ void CasualPage::showShuffleToast()
     m_shuffleToast->show();
     m_shuffleToast->raise();
     m_toastTimer->start(1200);
+}
+
+void CasualPage::restoreGame(const Snapshot &s) {
+    startGame();
+    tools->load(s);
 }

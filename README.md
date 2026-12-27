@@ -1,6 +1,8 @@
 # GemFlow · 宝石流动
 
-北京交通大学数据结构综合实训小组项目。一款基于 C++ / Qt 6 Widgets 的单机三消游戏，8×8 棋盘、六种宝石，现有普通匹配、级联、自动洗牌、步数模式、限时模式、简化休闲模式及关卡进度。特殊宝石、冰块、撤销回放等属于后续设计。
+北京交通大学数据结构综合实训小组项目。一款基于 C++ / Qt 6 Widgets 的单机三消游戏，8×8 棋盘、六种宝石，支持步数、限时和休闲三模式、六关布局、特殊连锁、冰层、点击与拖拽、提示、洗牌、历史回放、分模式存档、全界面水彩手绘着色与响应式棋盘缩放。
+
+[玩法与配置](docs/game_design.md) · [本次开发清单](docs/iteration.md) · [验证结果](docs/05_testing.md) · [音效接入](docs/02_api.md)
 
 ## 项目结构
 
@@ -31,7 +33,20 @@ cmake --build build/tests --config Debug
 ctest --test-dir build/tests -C Debug --output-on-failure
 ```
 
-这些测试目前只覆盖参考算法及历史接口自检，并非已完成正式游戏验收。正式算法与完整对局的测试逐步接入。
+独立 tests 目录只有参考算法和历史契约。根工程搭配 Qt Test 执行八个目标，含三项正式模块测试。
+
+Windows 发布示例（Qt、匹配的 MinGW 与 Ninja 已加入 PATH，CMAKE_PREFIX_PATH 指向 Qt Kit）
+
+~~~sh
+cmake -S . -B build/Release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/Release -j6
+ctest --test-dir build/Release --output-on-failure
+cmake -E make_directory out
+cmake -E copy build/Release/GemFlow.exe out/
+windeployqt --release --compiler-runtime --no-translations out/GemFlow.exe
+~~~
+
+解压整个目录后从可写位置启动 GemFlow.exe。资源和默认配置已嵌入。程序旁的 scoring.json 优先于内置配置，旧配置可能缺失冰层与特殊布局。进度文件 progress.json 沿用原路径。当前局需点击保存退出，三种模式分别保留最近一次手动检查点。
 
 ## 协作
 

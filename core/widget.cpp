@@ -1,3 +1,8 @@
+#include <QSizeGrip>
+#include <QWindow>
+#include "session.h"
+#include <QScreen>
+#include <QGuiApplication>
 #include "widget.h"
 #include "basiclayout.h"
 #include "startpage.h"
@@ -20,6 +25,11 @@ Widget::Widget(QWidget *parent)
     : QWidget(parent)
 {
     // 窗口的基本设置
+    setStyleSheet(
+        "QMenu,QDialog,QMessageBox{background:#fff4dc;color:#392439;} QMenu::item{padding:9px 16px;} "
+        "QMenu::item:selected{background:#136868;color:white;} QDialog QLabel{color:#392439;} QDialog "
+        "QPushButton{background:#ffedc7;color:#453040;border:1px solid #ac7536;border-radius:7px;padding:6px "
+        "10px;} QDialog QPushButton:hover{background:#f9d78b;}");
     this->setWindowTitle("宝石消消乐");
     // 必须在窗口显示之前设置
     this->setObjectName("mainWindow");
@@ -27,7 +37,9 @@ Widget::Widget(QWidget *parent)
     this->setAttribute(Qt::WA_TranslucentBackground, true);
 
     // 窗口比卡片大一圈，四周的 kShadowMargin 透明边距用来画阴影
-    this->resize(450 + BasicLayout::kShadowMargin * 2, 800 + BasicLayout::kShadowMargin * 2);
+    this->resize(450 + BasicLayout::kShadowMargin * 2,
+                 qMin(800 + BasicLayout::kShadowMargin * 2,
+                      QGuiApplication::primaryScreen()->availableGeometry().height()));
 
     // 去掉 Win11 的 1px 系统边框（Qt 不会覆盖此属性，设一次即可）
     BasicLayout::removeSystemBorder(winId());
@@ -57,6 +69,47 @@ Widget::Widget(QWidget *parent)
     m_stack->addWidget(fnqPage);
     m_stack->addWidget(settingsPage);
     rootLayout->addWidget(m_stack);
+    grip = new QSizeGrip(this);
+    grip->setToolTip("拖动调整窗口");
+    grip->setFixedSize(18, 18);
+    // 跨屏时只收小过大的窗口，保留用户已选择的较小尺寸。
+    connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *screen) {
+        if (!screen)
+            return;
+        auto area = screen->availableGeometry();
+        resize(size().boundedTo(area.size()));
+        move(qBound(area.left(), x(), qMax(area.left(), area.right() - width() + 1)),
+             qBound(area.top(), y(), qMax(area.top(), area.bottom() - height() + 1)));
+    });
+    auto home = [this, startPage] {
+        startPage->refresh();
+        m_stack->setCurrentWidget(startPage);
+    };
+    connect(modePage, &ModePage::homeClicked, this, home);
+    connect(movesPage, &MovesPage::savedGame, this, home);
+    connect(timedPage, &TimedPage::savedGame, this, home);
+    connect(casualPage, &CasualPage::savedGame, this, home);
+    connect(startPage, &StartPage::resumeClicked, this, [=](int mode) {
+        auto s = Session::load(ModeId(mode));
+        if (!s) {
+            startPage->refresh();
+            return;
+        }
+        if (mode == 0) {
+            levelPage->setMode(ProgressStore::Mode::Moves);
+            movesPage->restoreGame(*s);
+            m_stack->setCurrentWidget(movesPage);
+        }
+        if (mode == 1) {
+            levelPage->setMode(ProgressStore::Mode::Timed);
+            timedPage->restoreGame(*s);
+            m_stack->setCurrentWidget(timedPage);
+        }
+        if (mode == 2) {
+            casualPage->restoreGame(*s);
+            m_stack->setCurrentWidget(casualPage);
+        }
+    });
 
     // 页面跳转：StartPage 点击开始游戏 → ModePage
     connect(startPage, &StartPage::startClicked, this, [this, modePage](){
@@ -113,7 +166,8 @@ Widget::Widget(QWidget *parent)
     connect(casualPage, &CasualPage::backClicked, this, [this, modePage](){
         m_stack->setCurrentWidget(modePage); // 休闲模式没有选关页，退出直接回模式选择
     });
-    connect(settingsPage, &SettingsPage::backClicked, this, [this, startPage](){
+    connect(settingsPage, &SettingsPage::backClicked, this, [this, startPage]() {
+        startPage->refresh();
         m_stack->setCurrentWidget(startPage);
     });
 }
@@ -145,4 +199,12 @@ void Widget::changeEvent(QEvent *event)
 Widget::~Widget()
 {
     // 为什么我们这里没有写销毁逻辑的原因很简单，因为我们的布局对象是 QVBoxLayout，所以销毁逻辑在父对象中
+}
+
+void Widget::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    if (grip) {
+        grip->move(width() - BasicLayout::kShadowMargin - 16, height() - BasicLayout::kShadowMargin - 16);
+        grip->raise();
+    }
 }

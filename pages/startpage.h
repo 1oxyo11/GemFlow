@@ -13,7 +13,9 @@ class StartPage : public BasicLayout
 public:
     explicit StartPage(QWidget *parent = nullptr);
 
-signals:
+    void refresh();
+  signals:
+    void resumeClicked(int mode);
     void startClicked();
     void settingsClicked();
 };

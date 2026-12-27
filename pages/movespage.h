@@ -4,6 +4,8 @@
 #include "basiclayout.h"
 #include "gemboard.h"
 
+class PlayTools;
+struct Snapshot;
 class BoardWidget;
 class ConfirmDialog;
 class QLabel;
@@ -20,36 +22,39 @@ struct SettleResult;
 // 通关同时把进度写进本地 progress.json 解锁下一关；未达标但还有步数就继续，步数用尽仍未达标判失败；
 // 通关结算用竖版星级弹窗（按星数换 1/2/3 星边框图），失败用横向确认弹窗；
 // 结算弹窗点"确定"由 Widget 切回关卡选择
-class MovesPage : public BasicLayout
-{
+class MovesPage : public BasicLayout {
     Q_OBJECT
 
-public:
+  public:
     explicit MovesPage(QWidget *parent = nullptr);
     void startLevel(int level); // 生成新棋盘并重置步数、分数、目标分与结算状态（从 LevelPage 选关进入时调用）
 
-signals:
+    void restoreGame(const Snapshot &s);
+  signals:
+    void savedGame();
     void backClicked(); // 确认退出/结算确定后由 Widget 切回 LevelPage（关卡选择）
 
-private:
+  private:
+    PlayTools *tools = nullptr;
     void updateHud();
-    void showShuffleToast(); // 死局自动洗牌完成后在棋盘中央弹 ~1.2 秒"棋盘已重新排列"
-    void onTurnFinished();   // 一次交换的级联结束：通关/失败结算，或继续玩
+    void showShuffleToast();                         // 死局自动洗牌完成后在棋盘中央弹 ~1.2 秒"棋盘已重新排列"
+    void onTurnFinished();                           // 一次交换的级联结束：通关/失败结算，或继续玩
     void showSettlement(const SettleResult &result); // 结算弹窗文案（星级、最终得分、消除得分、步数奖励）
 
-    GemBoard m_board;                      // 棋盘数据模型
-    BoardWidget *m_boardWidget = nullptr;  // 棋盘绘制与交互控件
-    QWidget *m_banner = nullptr;           // 顶部关卡横幅（movespage.cpp 里的 LevelBanner：背景素材 + "第 N 关"文字）
-    QWidget *m_hud = nullptr;              // 棋盘上方信息板（movespage.cpp 里的 HudPlate：石牌背景 + 步数/分数/目标分文字）
-    QLabel *m_shuffleToast = nullptr;      // 洗牌提示浮层（挂在棋盘控件上，盖在棋盘中央）
-    QTimer *m_toastTimer = nullptr;        // 提示浮层自动隐藏定时器（1.2 秒单次）
-    int m_level = 1;                       // 当前关卡号
-    int m_targetScore = 0;                 // 本关目标分（实际消除得分达到它才算通关）
-    int m_moves = 0;                       // 剩余步数
-    int m_score = 0;                       // 当前实际消除得分（基础分 + 连击奖励，累加自每轮 scored）
-    bool m_settled = false;                // 本关是否已结算（防止结算弹窗重复弹出）
-    ConfirmDialog *m_exitDialog = nullptr; // 点返回按钮时弹出的退出确认弹窗
-    ConfirmDialog *m_pauseDialog = nullptr; // 点暂停按钮时弹出的暂停弹窗（只有"继续"一个按钮）
+    GemBoard m_board;                     // 棋盘数据模型
+    BoardWidget *m_boardWidget = nullptr; // 棋盘绘制与交互控件
+    QWidget *m_banner = nullptr; // 顶部关卡横幅（movespage.cpp 里的 LevelBanner：背景素材 + "第 N 关"文字）
+    QWidget *m_hud =
+        nullptr; // 棋盘上方信息板（movespage.cpp 里的 HudPlate：石牌背景 + 步数/分数/目标分文字）
+    QLabel *m_shuffleToast = nullptr;        // 洗牌提示浮层（挂在棋盘控件上，盖在棋盘中央）
+    QTimer *m_toastTimer = nullptr;          // 提示浮层自动隐藏定时器（1.2 秒单次）
+    int m_level = 1;                         // 当前关卡号
+    int m_targetScore = 0;                   // 本关目标分（实际消除得分达到它才算通关）
+    int m_moves = 0;                         // 剩余步数
+    int m_score = 0;                         // 当前实际消除得分（基础分 + 连击奖励，累加自每轮 scored）
+    bool m_settled = false;                  // 本关是否已结算（防止结算弹窗重复弹出）
+    ConfirmDialog *m_exitDialog = nullptr;   // 点返回按钮时弹出的退出确认弹窗
+    ConfirmDialog *m_pauseDialog = nullptr;  // 点暂停按钮时弹出的暂停弹窗（只有"继续"一个按钮）
     ConfirmDialog *m_resultDialog = nullptr; // 失败结算弹窗（复用 ConfirmDialog，只有"确定"一个按钮）
     StarDialog *m_starDialog = nullptr;      // 通关结算弹窗（竖版星级边框，按结算星数换 1/2/3 星素材）
 };

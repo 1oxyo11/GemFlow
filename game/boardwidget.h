@@ -28,7 +28,11 @@ public:
     void setInputEnabled(bool enabled); // 置 false 时忽略点击并取消选中（步数用尽、限时结束等）
     bool isBusy() const;                // 是否正在播交换/消除/下落/级联间隔/洗牌动画（不是 Idle 就是忙）
 
+    void suggest();
+    void shuffleNow();
+    std::function<bool()> allow=[](){return true;};
 signals:
+    void manualShuffle();
     void validSwap();      // 交换滑完并确认能形成匹配（无效交换滑回原位不发）
     void scored(int points); // 一轮消除判定完成时发一次：本轮基础分之和 × 连击倍率（ScoreManager 计算）
     void turnFinished();   // 一次交换引发的全部消除/级联结束、盘面稳定时发一次（死局洗牌之前），页面据此判断通关/失败
@@ -36,6 +40,9 @@ signals:
     void boardIdle();      // 棋盘从任意动画阶段回到空闲时发一次（有效交换走 turnFinished 后再发、无效交换回弹完发、洗牌完发）；限时模式时间归零后靠它补做结算
 
 protected:
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
 
@@ -87,6 +94,19 @@ private:
     bool isFallingCell(int row, int col) const;
 
     GemBoard *m_model;
+    Wave wave;
+    Move suggestion;
+    int hover=-1;
+    QPointF press;
+    bool dragging=false, manual=false;
+    QTimer *idle, *gap;
+    void exchange(int i,int j);
+    void badge(QPainter &p,QRectF r,int i);
+    QTimeLine *m_pulse = nullptr;
+    QTimeLine *m_popup = nullptr;
+    int m_waveScore = 0;
+    int m_waveNumber = 0;
+    QPointF m_waveCell;
     int m_selRow = -1;   // 当前选中的行，-1 表示没有选中
     int m_selCol = -1;   // 当前选中的列
     Phase m_phase = Phase::Idle;

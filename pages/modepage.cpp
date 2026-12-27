@@ -1,3 +1,4 @@
+#include "art.h"
 #include "modepage.h"
 
 #include <QHBoxLayout>
@@ -21,7 +22,7 @@ ModePage::ModePage(QWidget *parent) : BasicLayout(parent) {
     fnq->setFixedSize(114, 36);
     fnq->setText("玩法说明");
     fnq->setCursor(Qt::PointingHandCursor);
-    fnq->setIcon(QIcon(":/icons/fnq.png"));
+    fnq->setIcon(QIcon(Art::pix(":/icons/fnq.png")));
     fnq->setIconSize(QSize(32, 32));
     // 自身样式表优先于 content 的通用 QPushButton 规则。
     // padding 必须清零：content 里 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示

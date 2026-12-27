@@ -1,3 +1,5 @@
+#include "boardarea.h"
+#include "art.h"
 #include "playtools.h"
 #include <QSettings>
 #include <QMessageBox>
@@ -30,7 +32,7 @@ public:
     explicit Banner(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/level_banner.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/level_banner.png"));
         // 纯展示控件，不拦截鼠标，点横幅不会挡住页面其他交互
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
@@ -76,7 +78,7 @@ public:
     explicit ScorePlate(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        m_pix.load(QStringLiteral(":/ui/hud_plate.png"));
+        m_pix = Art::pix(QStringLiteral(":/ui/hud_plate.png"));
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
 
@@ -116,12 +118,8 @@ private:
 CasualPage::CasualPage(QWidget *parent)
     : BasicLayout(parent)
 {
-    constexpr int kBoardSize = 420;
     m_boardWidget = new BoardWidget(&m_board);
     m_boardWidget->setObjectName("board");
-    const int side =
-        qBound(270, QGuiApplication::primaryScreen()->availableGeometry().height() - 340, kBoardSize);
-    m_boardWidget->setFixedSize(side, side);
 
     // 洗牌提示浮层：挂在棋盘控件上，死局自动洗牌结束时盖在棋盘中央显示 1.2 秒（不拦鼠标）
     m_shuffleToast = new QLabel(QStringLiteral("棋盘已重新排列"), m_boardWidget);
@@ -145,7 +143,7 @@ CasualPage::CasualPage(QWidget *parent)
     back->setObjectName("backBtn");
     back->setFixedSize(32, 32);
     back->setCursor(Qt::PointingHandCursor);
-    back->setIcon(QIcon(":/icons/back.png"));
+    back->setIcon(QIcon(Art::pix(":/icons/back.png")));
     back->setIconSize(QSize(32, 32));
     // padding 必须清零：content 通用 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示
     back->setStyleSheet("background: transparent; padding: 0px;");
@@ -176,10 +174,8 @@ CasualPage::CasualPage(QWidget *parent)
     topRow->addStretch();
     m_contentLayout->addLayout(topRow);
     m_contentLayout->addWidget(m_banner, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
     m_contentLayout->addLayout(hudRow);
-    m_contentLayout->addWidget(m_boardWidget, 0, Qt::AlignHCenter);
-    m_contentLayout->addStretch(1);
+    m_contentLayout->addWidget(new BoardArea(m_boardWidget), 1);
 
     // 棋盘只负责动画和交互，分数由本页维护：每轮消除得分（已含连击倍率）累加进实际消除得分。
     // 休闲模式不接 validSwap（无步数）、不接 turnFinished（不判胜负、不结算），得分没有上限也不会锁输入；
@@ -191,7 +187,7 @@ CasualPage::CasualPage(QWidget *parent)
     connect(m_boardWidget, &BoardWidget::boardShuffled, this, &CasualPage::showShuffleToast);
 
     tools = new PlayTools(m_boardWidget, ModeId::Casual, this);
-    m_contentLayout->insertWidget(m_contentLayout->count() - 1, tools);
+    m_contentLayout->addWidget(tools);
     tools->capture = [this] { return Snapshot{m_board, ModeId::Casual, 1, m_score, 0}; };
     tools->restore = [this](const Snapshot &s) {
         m_boardWidget->resetForNewGame();

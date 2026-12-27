@@ -1,3 +1,5 @@
+#include <QSizeGrip>
+#include <QWindow>
 #include "session.h"
 #include <QScreen>
 #include <QGuiApplication>
@@ -23,6 +25,11 @@ Widget::Widget(QWidget *parent)
     : QWidget(parent)
 {
     // 窗口的基本设置
+    setStyleSheet(
+        "QMenu,QDialog,QMessageBox{background:#fff4dc;color:#392439;} QMenu::item{padding:9px 16px;} "
+        "QMenu::item:selected{background:#136868;color:white;} QDialog QLabel{color:#392439;} QDialog "
+        "QPushButton{background:#ffedc7;color:#453040;border:1px solid #ac7536;border-radius:7px;padding:6px "
+        "10px;} QDialog QPushButton:hover{background:#f9d78b;}");
     this->setWindowTitle("宝石消消乐");
     // 必须在窗口显示之前设置
     this->setObjectName("mainWindow");
@@ -62,6 +69,18 @@ Widget::Widget(QWidget *parent)
     m_stack->addWidget(fnqPage);
     m_stack->addWidget(settingsPage);
     rootLayout->addWidget(m_stack);
+    grip = new QSizeGrip(this);
+    grip->setToolTip("拖动调整窗口");
+    grip->setFixedSize(18, 18);
+    // 跨屏时只收小过大的窗口，保留用户已选择的较小尺寸。
+    connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *screen) {
+        if (!screen)
+            return;
+        auto area = screen->availableGeometry();
+        resize(size().boundedTo(area.size()));
+        move(qBound(area.left(), x(), qMax(area.left(), area.right() - width() + 1)),
+             qBound(area.top(), y(), qMax(area.top(), area.bottom() - height() + 1)));
+    });
     auto home = [this, startPage] {
         startPage->refresh();
         m_stack->setCurrentWidget(startPage);
@@ -180,4 +199,12 @@ void Widget::changeEvent(QEvent *event)
 Widget::~Widget()
 {
     // 为什么我们这里没有写销毁逻辑的原因很简单，因为我们的布局对象是 QVBoxLayout，所以销毁逻辑在父对象中
+}
+
+void Widget::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    if (grip) {
+        grip->move(width() - BasicLayout::kShadowMargin - 16, height() - BasicLayout::kShadowMargin - 16);
+        grip->raise();
+    }
 }

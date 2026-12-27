@@ -1,3 +1,4 @@
+#include "art.h"
 #include "boardwidget.h"
 #include "gemboard.h"
 #include "scoremanager.h"
@@ -85,7 +86,7 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
     gap->setSingleShot(true);
     connect(gap, &QTimer::timeout, this, &BoardWidget::startClearPhase);
     connect(this, &BoardWidget::boardIdle, this, [this] { wave.created.clear(); });
-    m_boardPix.load(":/ui/board.png");
+    m_boardPix = Art::pix(":/ui/board.png");
     m_gemPix[Red]    = QPixmap(":/gems/red.png");
     m_gemPix[Orange] = QPixmap(":/gems/orange.png");
     m_gemPix[Yellow] = QPixmap(":/gems/yellow.png");
@@ -249,9 +250,9 @@ void BoardWidget::paintEvent(QPaintEvent *event)
                 const QPixmap &pix = m_gemPix[gem];
                 QRectF target = cellRect(row, col);
                 int idx = row * 8 + col;
-                if (idx == hover && !isBusy())
+                if (idx == hover && !isBusy() && m_inputEnabled && !m_model->ice[idx])
                     target.adjust(-2, -2, 2, 2);
-                if ((row == m_selRow && col == m_selCol) || idx == suggestion.from || idx == suggestion.to) {
+                if ((row == m_selRow && col == m_selCol)) {
                     const qreal pulse = 0.5 - 0.5 * std::cos(2 * kPi * m_pulse->currentValue());
                     const qreal radius = target.width() * 0.68;
                     QRadialGradient halo(target.center(), radius);
@@ -272,10 +273,13 @@ void BoardWidget::paintEvent(QPaintEvent *event)
     }
 
     // 交换动画：两颗宝石沿弧线滑向对方格子。
-    // 数据在动画开始前已经换好：原 cell1 的宝石现在存在 cell2，沿 startPos1→endPos1 移动；原 cell2 的反之，
+    // 数据在动画开始前已经换好：原 cell1 的宝石现在存在 cell2，沿源格到目标格移动；原 cell2 的反之，
     // 这样 t=1 时它们恰好落在正常绘制的位置上
     if (m_swapAnim.running) {
         const qreal t = m_swapAnim.progress;
+        // 缩放过程中按当前格子位置重新计算路径。
+        const auto origin = cellRect(m_swapAnim.row1, m_swapAnim.col1).topLeft();
+        const auto dest = cellRect(m_swapAnim.row2, m_swapAnim.col2).topLeft();
         const QSizeF gemSize = cellRect(0, 0).size();
         auto drawMoving = [&](const QPointF &from, const QPointF &to, GemType gem, int idx) {
             if (gem == Empty)
@@ -289,10 +293,8 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         };
         const GemType fromCell1 = m_model->at(m_swapAnim.row2, m_swapAnim.col2);
         const GemType fromCell2 = m_model->at(m_swapAnim.row1, m_swapAnim.col1);
-        drawMoving(m_swapAnim.startPos1, m_swapAnim.endPos1, fromCell1,
-                   m_swapAnim.row2 * 8 + m_swapAnim.col2);
-        drawMoving(m_swapAnim.startPos2, m_swapAnim.endPos2, fromCell2,
-                   m_swapAnim.row1 * 8 + m_swapAnim.col1);
+        drawMoving(origin, dest, fromCell1, m_swapAnim.row2 * 8 + m_swapAnim.col2);
+        drawMoving(dest, origin, fromCell2, m_swapAnim.row1 * 8 + m_swapAnim.col1);
     }
 
     // 消除动画：匹配到的宝石以格子中心为圆心缩小，同时淡出
@@ -476,6 +478,21 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         painter.restore();
     }
 
+    if (suggestion.from >= 0 && !isBusy()) {
+        painter.save();
+        auto center = [this](int i) { return cellRect(i / 8, i % 8).center(); };
+        auto a = center(suggestion.from), b = center(suggestion.to);
+        QPointF d = b - a, normal(-d.y(), d.x());
+        auto tip = a + d * (.74 + .08 * std::sin(2 * kPi * m_pulse->currentValue()));
+        for (int layer = 0; layer < 2; layer++) {
+            painter.setPen(QPen(layer ? QColor("#00f6e5") : QColor("#0a3949"), layer ? 3 : 7, Qt::SolidLine,
+                                Qt::RoundCap));
+            painter.drawLine(a + d * .2, tip);
+            for (int sign : {-1, 1})
+                painter.drawLine(tip, tip - d * .17 + normal * .15 * sign);
+        }
+        painter.restore();
+    }
     if (m_selRow >= 0) {
         const QRectF r = cellRect(m_selRow, m_selCol).adjusted(-1.5, -1.5, 1.5, 1.5);
         painter.setPen(QPen(QColor(226, 140, 20), 2.5));
@@ -532,10 +549,6 @@ void BoardWidget::startSwapAnimation(int row1, int col1, int row2, int col2)
     m_swapAnim.row2 = row2;
     m_swapAnim.col2 = col2;
     // 起点/终点取宝石画布在各自格子里的左上角，滑到对面格子时和正常绘制的位置严丝合缝
-    m_swapAnim.startPos1 = cellRect(row1, col1).topLeft();
-    m_swapAnim.endPos1   = cellRect(row2, col2).topLeft();
-    m_swapAnim.startPos2 = m_swapAnim.endPos1;
-    m_swapAnim.endPos2   = m_swapAnim.startPos1;
     m_swapAnim.progress  = 0.0;
     m_swapTimeline->setCurrentTime(0);
     m_swapTimeline->start();

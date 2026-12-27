@@ -9,8 +9,10 @@
 #include <QTimer>
 
 PlayTools::PlayTools(BoardWidget *b, ModeId mode, QWidget *parent) : QWidget(parent), board(b) {
+    setObjectName("tools");
+    setAttribute(Qt::WA_StyledBackground, true);
     auto stack = new QVBoxLayout(this);
-    stack->setContentsMargins(0, 0, 0, 0);
+    stack->setContentsMargins(5, 4, 5, 5);
     stack->setSpacing(2);
     progress = new QLabel;
     progress->setAlignment(Qt::AlignCenter);
@@ -19,9 +21,11 @@ PlayTools::PlayTools(BoardWidget *b, ModeId mode, QWidget *parent) : QWidget(par
     bar->setSpacing(4);
     stack->addLayout(bar);
     setStyleSheet(
+        "#tools{background:#215256;border:1px solid #f3c96a;border-radius:11px;} "
+        "QPushButton:focus{border:2px solid #cd792c;}"
         "QPushButton{background:#fff9ec;color:#412f30;border:1px solid #9c8777;border-radius:8px;padding:4px "
         "3px;font-size:14px;} QPushButton:hover{background:#ffe6a4} QPushButton:pressed{background:#efc971} "
-        "QPushButton:disabled{color:#a49486;background:#ede8de} "
+        "QPushButton:disabled{color:#71655e;background:#ede8de} "
         "QLabel{background:#fffaf0;color:#483643;font-size:13px;border-radius:5px;}");
     auto add = [&](QString text, auto action) {
         auto btn = new QPushButton(text);
@@ -77,7 +81,7 @@ void PlayTools::refresh() {
     }
     int target = s.mode == ModeId::Timed ? ScoreManager::timedTargetForLevel(s.level)
                                          : ScoreManager::targetForLevel(s.level);
-    int percent = qMin(100, 100 * s.score / qMax(1, target));
+    int percent = qMin(100, int(100LL * s.score / qMax(1, target)));
     bool low = s.budget <= (s.mode == ModeId::Timed ? 10000 : 3);
     progress->setText(QString("%1%   ★ %2    ★★ %3    ★★★ %4")
                           .arg(percent)
@@ -116,14 +120,18 @@ void PlayTools::replay() {
     // 回放控件绑定副本，计分与进度信号均未连接。
     GemBoard copy;
     QDialog dialog(this);
+    dialog.setStyleSheet("QDialog{background:#fff2d5;} QLabel{color:#174a51;font-size:17px;} "
+                         "QPushButton{color:#ffeebe;background:#225658;border:1px solid "
+                         "#ca9041;padding:6px;border-radius:8px;} QPushButton:hover{background:#317474;}");
     dialog.setWindowTitle("回合回放");
     auto layout = new QVBoxLayout(&dialog);
     auto label = new QLabel;
     layout->addWidget(label);
     auto view = new BoardWidget(&copy);
-    view->setFixedSize(360, 360);
+    int side = qMin(360, board->width());
+    view->setFixedSize(side, side);
     view->setInputEnabled(false);
-    layout->addWidget(view);
+    layout->addWidget(view, 0, Qt::AlignHCenter);
     auto row = new QHBoxLayout;
     layout->addLayout(row);
     QTimer timer;

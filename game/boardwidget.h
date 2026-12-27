@@ -1,6 +1,7 @@
 #ifndef BOARDWIDGET_H
 #define BOARDWIDGET_H
 
+#include <functional>
 #include <QPointF>
 #include <QPixmap>
 #include <QVector>
@@ -14,7 +15,7 @@ class QTimeLine;
 // 鼠标交互：左键点一颗选中（高亮），再点上下左右相邻的一颗就把两颗交换（先改数据，再播 200ms 滑动动画）；
 // 点不相邻的改成选中新那颗，重复点同一颗或点棋盘格线外取消选中。
 // 交换滑动结束后交给 MatchEngine 判定：没有匹配就换回原位并滑回；有匹配就进入结算循环：
-// 消除（180ms 缩小淡出）→ 清空并下落补充（单格 220ms）→ 间隔 80ms 再扫描，有级联继续，直到盘面稳定。
+// 消除（180ms 缩小淡出）→ 清空并下落补充（按距离与速度设置时长）→ 间隔 80ms 再扫描，有级联继续，直到盘面稳定。
 // 整轮消除结束（且输入未被禁用）后做死局检测：棋盘没有任何可行交换时自动洗牌
 // （640ms 动画：宝石缩小、旋转并沿弧线交错滑到新位置，结束时恢复原大小并发出 boardShuffled）。
 // 本控件只管棋盘和动画，步数和分数由外部（MovesPage）通过 validSwap / scored 信号维护
@@ -76,8 +77,6 @@ private:
         bool running = false;
         int row1 = -1, col1 = -1;   // 交换前被选中的格子
         int row2 = -1, col2 = -1;   // 交换前点中的相邻格子
-        QPointF startPos1, endPos1; // 原 cell1 的宝石：cell1 画布左上角 → cell2 画布左上角
-        QPointF startPos2, endPos2; // 原 cell2 的宝石：cell2 画布左上角 → cell1 画布左上角
         qreal progress = 0.0;       // 动画进度 0~1
     };
 

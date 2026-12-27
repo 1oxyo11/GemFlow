@@ -1,3 +1,4 @@
+#include "art.h"
 #include "basiclayout.h"
 
 #include <QVBoxLayout>
@@ -46,7 +47,7 @@ void CardWidget::paintEvent(QPaintEvent *event)
     if (m_bg.isNull())
         return;
     // 保持原图比例铺满卡片（cover）：取宽高缩放比例中较大者，多出来的部分从中间对称裁掉。
-    // 原图 756x1344 与默认卡片 450x800 同为 9:16，所以默认尺寸下源矩形就是整张图，无裁剪无拉伸变形
+    // 彩色插画 与默认卡片 450x800 同为 9:16，所以默认尺寸下源矩形就是整张图，无裁剪无拉伸变形
     const qreal scale = qMax(width() / qreal(m_bg.width()), height() / qreal(m_bg.height()));
     const qreal srcW = width() / scale;
     const qreal srcH = height() / scale;
@@ -121,7 +122,7 @@ BasicLayout::BasicLayout(QWidget *parent)
     // 拖动区下沿的黑色分界线，标出最上面 30px 是可拖动区域
     QFrame *dragLine = new QFrame();
     dragLine->setFixedHeight(1);
-    dragLine->setStyleSheet("background-color: black; border: none;");
+    dragLine->setStyleSheet("background-color: #b98649; border: none;");
     mainLayout->addWidget(dragLine);
     // ==============================================================================================
 
@@ -131,13 +132,14 @@ BasicLayout::BasicLayout(QWidget *parent)
     // 字体也在这里统一指定（所有页面共用同一 family），页面标题统一用 objectName "pageTitle"
     m_content = new QWidget();
     m_content->setObjectName("content");
-    m_contentBaseStyle = QString(
-        "QLabel { color: #2b2b2b; font-family: '%1'; }"
-        "#pageTitle { font-size: 32px; }"
-        "QPushButton { background-color: #ececec; color: #333333; border: none; border-radius: 8px; padding: 8px 18px;"
-        "              font-family: '%1'; font-size: 16px; }"
-        "QPushButton:hover { background-color: #dcdcdc; }"
-        "QPushButton:pressed { background-color: #cacaca; }").arg(uiFontFamily());
+    m_contentBaseStyle = QString("QLabel { color: #2b2b2b; font-family: '%1'; }"
+                                 "#pageTitle { color:#174956;font-size:34px;font-weight:bold; }"
+                                 "QPushButton { background-color: #fff2d2; color: #422734; border: 1px solid "
+                                 "#c69452; border-radius: 8px; padding: 8px 18px;"
+                                 "              font-family: '%1'; font-size: 16px; }"
+                                 "QPushButton:hover { background-color: #ffe7aa; }"
+                                 "QPushButton:pressed { background-color: #e3b577; }")
+                             .arg(uiFontFamily());
     m_content->setStyleSheet(m_contentBaseStyle);
     m_contentLayout = new QVBoxLayout(m_content);
     m_contentLayout->setContentsMargins(15,10,15,15);
@@ -154,14 +156,14 @@ QPushButton *BasicLayout::makeArtButton(const QString &iconPath, const QSize &si
 {
     QPushButton *btn = new QPushButton();
     btn->setCursor(Qt::PointingHandCursor);
-    btn->setIcon(QIcon(iconPath));
+    btn->setIcon(QIcon(Art::pix(iconPath)));
     btn->setIconSize(size);
     btn->setFixedSize(size);
     // 自身样式表覆盖 content 通用 QPushButton 的灰底和 padding。
     // 必须带 QPushButton 选择器：裸声明和伪状态规则混写时 background 不生效，会露出通用灰底
-    btn->setStyleSheet(
-        "QPushButton { background: transparent; padding: 0px; }"
-        "QPushButton:hover { background: rgba(255,224,156,90); } QPushButton:pressed { padding-top: 2px; }");
+    btn->setStyleSheet("QPushButton { background: transparent; border:none; padding: 0px; }"
+                       "QPushButton:focus { border: 1px solid #288082; } QPushButton:hover { background: "
+                       "rgba(255,224,156,90); } QPushButton:pressed { padding-top: 2px; }");
     return btn;
 }
 

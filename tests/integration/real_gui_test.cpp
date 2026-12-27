@@ -366,6 +366,7 @@ int main(int argc, char** argv)
             const bool usedOne = me.valid == 1 && moves->m_moves == configuredMoves - 1;
             if (shouldPass) {
                 shot(moves, QStringLiteral("hw-moves-pass-result"));
+                if(!shotsDir.isEmpty()){pump(600);shot(moves,QStringLiteral("stars-lit"));}
                 expect(usedOne && emittedTotal == actualScore && firstRoundFixed && actualScore >= configuredTarget && dialog.contains(QStringLiteral("完成")) && moves->m_moves > 0 && configPrepared,
                     "G-a moves target reached before moves run out", "isolated test config level1 target=500, moves=20; real swap, full cascade, actual settlement", QStringLiteral("level=%1 target=%2 actualScore=%3 emitted=[%4] rounds=%5 moves_before=%6 moves_left=%7 dialog='%8' stored_stars=%9").arg(testLevel).arg(configuredTarget).arg(actualScore).arg(listPoints(me)).arg(me.rounds).arg(configuredMoves).arg(moves->m_moves).arg(QString(dialog).replace(QLatin1Char('\n'), QLatin1Char(' '))).arg(ProgressStore::isCleared(ProgressStore::Mode::Moves, 1) ? 1 : 0));
                 expect(ProgressStore::isCleared(ProgressStore::Mode::Moves, 1) && ProgressStore::isUnlocked(ProgressStore::Mode::Moves, 2) && !ProgressStore::isCleared(ProgressStore::Mode::Timed, 1),
@@ -427,6 +428,8 @@ int main(int argc, char** argv)
         expect(later == text && timedPage->m_score == before && timedPage->m_boardWidget->m_selRow == -1, "G10 M03/U01", "真实超时后保持单一失败弹窗与锁定输入，不重复触发结算", QStringLiteral("dialog_unchanged=%1 score_before=%2 score_after=%3 selection_ignored=%4").arg(later == text).arg(before).arg(timedPage->m_score).arg(timedPage->m_boardWidget->m_selRow == -1));
     }
 
+    clickDialogButton(timedPage,QStringLiteral("dialogConfirmBtn"));
+    expect(!timedPage->m_settled && timedPage->m_clock.isValid() && timedPage->m_score==0 && noVisibleDialog(timedPage),"G23","失败直接重试并启动新时钟");
     // 输入发生在截止前，截止时交换动画尚未完成，仍须计入这一整步。
     timedPage->startLevel(1);
     setup(tb,crossSrc);
@@ -438,6 +441,9 @@ int main(int argc, char** argv)
     waitUntil([&]{return !tb->isBusy();},15000);
     expect(timedPage->m_settled && timedPage->m_score>=700 && visibleDialogText(timedPage).contains("完成"),"G14","超时后完整处理交换并通关");
 
+    auto nextButton=timedPage->findChild<QPushButton*>("starDialogConfirmBtn");
+    if(nextButton && nextButton->isVisible())QTest::mouseClick(nextButton,Qt::LeftButton);
+    expect(timedPage->m_level==2 && timedPage->m_score==0 && !timedPage->m_settled && noVisibleDialog(timedPage),"G24","通关直接进入下一关");
     moves->startLevel(1);
     const int budget=moves->m_moves;
     mb->shuffleNow();
@@ -467,6 +473,12 @@ int main(int argc, char** argv)
             return false;
         };
         casual->startGame();
+        auto oldWidth=cb->width();
+        casual->resize(620,960);pump(100);
+        expect(cb->width()==cb->height() && cb->width()>oldWidth,"G25","大窗口棋盘等比例放大");
+        casual->resize(450,710);pump(100);
+        expect(cb->width()==cb->height() && cb->width()<oldWidth,"G26","小窗口棋盘等比例缩小");
+        casual->resize(450,800);pump(100);
         auto initial=boardString(casual->m_board);
         pressTool(casual,"提示");
         auto move=cb->suggestion;
@@ -484,6 +496,7 @@ int main(int argc, char** argv)
             bool replay=false;
             QTimer::singleShot(150,casual,[&]{
                 if(auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())){
+                    shot(dialog,QStringLiteral("replay"));
                     replay=pressTool(dialog,"播放") && pressTool(dialog,"暂停") && pressTool(dialog,"下一步") && pressTool(dialog,"上一步");
                     dialog->accept();
                 }

@@ -1,3 +1,4 @@
+#include "art.h"
 #include "levelpage.h"
 #include "progressstore.h"
 
@@ -15,7 +16,7 @@
 namespace {
 constexpr int kLevelCount = 6; // 总共 6 关，3 列 × 2 行
 constexpr int kColumns = 3;
-constexpr int kButtonSize = 108;    // 关卡圆盘逻辑边长，素材按 3 倍密度存成 324x324
+constexpr int kButtonSize = 100; // 关卡圆盘逻辑边长，素材按 3 倍密度存成 324x324
 }
 
 // 关卡圆盘按钮：未解锁画锁头素材；已解锁画空白圆盘素材，再用 QPainter 把关卡数字画在正中，
@@ -27,13 +28,14 @@ public:
     LevelButton(int level, bool locked, const QPixmap &lockedPix, const QPixmap &unlockedPix)
         : m_level(level), m_locked(locked), m_lockedPix(lockedPix), m_unlockedPix(unlockedPix)
     {
-        setFixedSize(kButtonSize, kButtonSize);
+        setFixedSize(116, 146);
         applyLockedState();
     }
 
     int level() const { return m_level; }
     bool isLocked() const { return m_locked; }
 
+    ProgressStore::Result record;
     void setLocked(bool locked)
     {
         if (m_locked == locked)
@@ -52,7 +54,27 @@ protected:
             painter.translate(0, 2);
         // 素材 3 倍密度，逻辑尺寸正好 108x108；源矩形取整张图，目标矩形取整个按钮，按逻辑坐标映射
         const QPixmap &pix = m_locked ? m_lockedPix : m_unlockedPix;
-        painter.drawPixmap(QRectF(rect()), pix, QRectF(pix.rect()));
+        painter.setRenderHint(QPainter::Antialiasing);
+        QRect coin(8, 0, kButtonSize, kButtonSize);
+        if (!m_locked && (underMouse() || hasFocus()))
+            coin.adjust(-3, 0, 3, 6);
+        painter.drawPixmap(QRectF(coin), pix, QRectF(pix.rect()));
+        const QStringList labels = {"初识宝石", "直线之力", "彩虹之心", "破冰之旅", "爆破冰谷", "双冰连锁"};
+        painter.setBrush(QColor(255, 247, 221, 240));
+        painter.setPen(QColor("#b28a54"));
+        painter.drawRoundedRect(1, 101, 114, 43, 10, 10);
+        QFont small(BasicLayout::uiFontFamily());
+        small.setPixelSize(15);
+        painter.setFont(small);
+        painter.setPen(QColor("#123f49"));
+        painter.drawText(QRect(0, 102, width(), 20), Qt::AlignCenter, labels[m_level - 1]);
+        small.setPixelSize(13);
+        painter.setFont(small);
+        painter.setPen(QColor("#764527"));
+        painter.drawText(QRect(0, 122, width(), 19), Qt::AlignCenter,
+                         m_locked       ? "尚未解锁"
+                         : record.stars ? QString("最高 %1").arg(record.bestScore)
+                                        : "开始挑战");
         if (m_locked)
             return;
         // 数字画在圆盘内圈正中：内圈直径约为边长的 7 成，40px 下 1~2 位数都放得下
@@ -60,13 +82,19 @@ protected:
         font.setPixelSize(40);
         painter.setFont(font);
         painter.setPen(QColor("#2b2b2b"));
-        painter.drawText(rect(), Qt::AlignCenter, QString::number(m_level));
+        painter.drawText(coin.translated(0, record.stars ? -7 : 0), Qt::AlignCenter,
+                         QString::number(m_level));
+        small.setPixelSize(16);
+        painter.setFont(small);
+        painter.setPen(QColor("#a2550d"));
+        painter.drawText(coin.translated(0, 20), Qt::AlignCenter, QString(record.stars, QChar(0x2605)));
     }
 
 private:
     void applyLockedState()
     {
         // 已解锁才给手型光标；锁定的点击在 LevelPage 的连接里被忽略
+        setFocusPolicy(m_locked ? Qt::NoFocus : Qt::StrongFocus);
         setCursor(m_locked ? Qt::ArrowCursor : Qt::PointingHandCursor);
         update();
     }
@@ -82,7 +110,7 @@ LevelPage::LevelPage(QWidget *parent)
 {
     // "关卡"标题图（带翅膀的手绘横幅）：素材按 3 倍显示密度存成 1080 宽，
     // 设 devicePixelRatio=3 后 QLabel 的逻辑尺寸是 360x97，居中在内容区顶部，1.5 倍缩放下也清晰
-    QPixmap titlePix(":/ui/level_title.png");
+    QPixmap titlePix = Art::pix(":/ui/level_title.png");
     titlePix.setDevicePixelRatio(3.0);
     QLabel *title = new QLabel();
     title->setObjectName("levelTitle");
@@ -90,8 +118,8 @@ LevelPage::LevelPage(QWidget *parent)
     title->setPixmap(titlePix);
 
     // 关卡圆盘素材：锁头 = 未解锁，空白圆盘 = 已解锁（数字由 LevelButton::paintEvent 程序绘制）
-    QPixmap lockedPix(":/ui/level_locked.png");
-    QPixmap unlockedPix(":/ui/level_unlocked.png");
+    QPixmap lockedPix = Art::pix(":/ui/level_locked.png");
+    QPixmap unlockedPix = Art::pix(":/ui/level_unlocked.png");
     lockedPix.setDevicePixelRatio(3.0);
     unlockedPix.setDevicePixelRatio(3.0);
 
@@ -121,9 +149,12 @@ LevelPage::LevelPage(QWidget *parent)
     back->setObjectName("backBtn");
     connect(back, &QPushButton::clicked, this, &LevelPage::backClicked);
 
-    m_contentLayout->addSpacing(12);
-    m_contentLayout->addWidget(title, 0, Qt::AlignHCenter);
     m_contentLayout->addStretch(1);
+    m_contentLayout->addWidget(title, 0, Qt::AlignHCenter);
+    modeLabel = new QLabel;
+    modeLabel->setObjectName("modeLabel");
+    modeLabel->setStyleSheet("color:#165058;font-size:22px;");
+    m_contentLayout->addWidget(modeLabel, 0, Qt::AlignCenter);
     m_contentLayout->addLayout(gridRow);
     m_contentLayout->addStretch(1);
     m_contentLayout->addWidget(back, 0, Qt::AlignHCenter);
@@ -142,8 +173,12 @@ ProgressStore::Mode LevelPage::mode() const
 
 void LevelPage::refreshLevels()
 {
-    for (LevelButton *btn : m_levelButtons)
+    modeLabel->setText(m_mode == ProgressStore::Mode::Timed ? "限时模式" : "步数模式");
+    for (auto btn : m_levelButtons) {
+        btn->record = ProgressStore::result(m_mode, btn->level());
         btn->setLocked(!ProgressStore::isUnlocked(m_mode, btn->level()));
+        btn->update();
+    }
 }
 
 void LevelPage::showEvent(QShowEvent *event)

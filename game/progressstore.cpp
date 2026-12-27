@@ -120,3 +120,9 @@ bool ProgressStore::markCleared(Mode mode, int level, int stars, int finalScore)
     rec.bestScore = qMax(rec.bestScore, finalScore);
     return save();
 }
+
+ProgressStore::Result ProgressStore::result(Mode mode, int level) {
+    ensureLoaded();
+    const auto record = store().cleared[modeIndex(mode)].value(level);
+    return {record.stars, record.bestScore};
+}

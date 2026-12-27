@@ -1,3 +1,4 @@
+#include "art.h"
 #include "widget.h"
 #include "basiclayout.h"
 
@@ -16,7 +17,7 @@ int main(int argc, char *argv[])
     a.setFont(appFont);
 
     // 应用图标：任务栏、Alt+Tab、弹窗默认都用它（exe 文件图标由 app.rc 嵌入的 app.ico 提供）
-    a.setWindowIcon(QIcon(":/icons/app.png"));
+    a.setWindowIcon(QIcon(Art::pix(":/icons/app.png")));
 
     Widget w;
     w.show();

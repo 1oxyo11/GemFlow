@@ -19,7 +19,13 @@ SettingsPage::SettingsPage(QWidget *parent)
     m_contentLayout->addWidget(title, 0, Qt::AlignCenter);
     auto toggle = [this](QString key, QString label, bool fallback) {
         auto box = new QCheckBox(label);
-        box->setStyleSheet("background:#fff9ec;color:#43343a;border-radius:9px;padding:12px;font-size:18px");
+        box->setStyleSheet("QCheckBox{background:#fff5dc;color:#354347;border:1px solid "
+                           "#ca9d63;border-radius:9px;padding:12px;font-size:18px;} "
+                           "QCheckBox:hover,QCheckBox:focus{border-color:#177571;} "
+                           "QCheckBox::indicator{width:18px;height:18px;border:2px solid "
+                           "#9b7540;border-radius:10px;background:#fff9e6;} "
+                           "QCheckBox::indicator:checked{background:qradialgradient(cx:.5,cy:.5,radius:.5,fx:"
+                           ".5,fy:.5,stop:0 #188781,stop:.65 #156461,stop:.7 #ffefc2,stop:1 #fff7cd);}");
         box->setChecked(QSettings().value(key, fallback).toBool());
         connect(box, &QCheckBox::toggled, this, [key](bool on) { QSettings().setValue(key, on); });
         m_contentLayout->addWidget(box);
@@ -32,6 +38,8 @@ SettingsPage::SettingsPage(QWidget *parent)
         QMessageBox::about(this, "关于 GemFlow",
                            "GemFlow · 宝石消消乐\n北京交通大学课程项目\nQt Widgets · C++17");
     });
+    clear->setStyleSheet("QPushButton{color:#962c26;background:#ffe1ca;border:1px solid #c37556;} "
+                         "QPushButton:hover{background:#ffcbad;}");
     connect(clear, &QPushButton::clicked, this, [this] {
         if (QMessageBox::question(this, "清除进度", "删除关卡成绩、休闲纪录和三个模式的存档？",
                                   QMessageBox::Yes | QMessageBox::Cancel,

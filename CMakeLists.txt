@@ -13,7 +13,7 @@ set(CMAKE_AUTORCC ON)
 # 里面写 .ico 的绝对路径，避免 windres 按构建目录解析相对路径失败
 if(WIN32)
     enable_language(RC)
-    set(APP_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app.ico")
+    set(APP_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/valley.ico")
     configure_file(app.rc.in ${CMAKE_CURRENT_BINARY_DIR}/app.rc @ONLY)
     set(APP_ICON_RC ${CMAKE_CURRENT_BINARY_DIR}/app.rc)
     # app.rc 只存 ico 路径，内容不随图标变化；把 ico 本身挂成依赖，换图标后 windres 才会重新编译
@@ -23,6 +23,7 @@ endif()
 # 源码按职责分目录：core=窗口外壳/公共布局，pages=各个页面，game=棋盘数据与控件
 qt_add_executable(GemFlow
     WIN32 MACOSX_BUNDLE
+    core/art.h
     main.cpp
     game/session.cpp pages/playtools.cpp
     core/widget.cpp

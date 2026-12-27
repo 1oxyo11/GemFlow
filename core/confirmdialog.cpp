@@ -1,3 +1,4 @@
+#include "art.h"
 #include "confirmdialog.h"
 #include "basiclayout.h"
 
@@ -28,7 +29,7 @@ constexpr int kCornerRadius = 10; // 与 BasicLayout 卡片圆角一致，遮罩
 ConfirmDialog::ConfirmDialog(QWidget *parent)
     : QWidget(parent)
 {
-    m_framePix.load(":/ui/dialog_frame.png");
+    m_framePix = Art::pix(":/ui/dialog_frame.png");
     m_framePix.setDevicePixelRatio(3.0);
 
     m_content = new QWidget(this);
@@ -91,7 +92,7 @@ void ConfirmDialog::setConfirmButton(const QString &iconPath)
         m_confirmBtn->hide();
         return;
     }
-    m_confirmBtn->setIcon(QIcon(iconPath));
+    m_confirmBtn->setIcon(QIcon(Art::pix(iconPath)));
     m_confirmBtn->show();
 }
 
@@ -101,13 +102,15 @@ void ConfirmDialog::setCancelButton(const QString &iconPath)
         m_cancelBtn->hide();
         return;
     }
-    m_cancelBtn->setIcon(QIcon(iconPath));
+    m_cancelBtn->setIcon(QIcon(Art::pix(iconPath)));
     m_cancelBtn->show();
 }
 
 QRect ConfirmDialog::frameRect() const
 {
-    return QRect((width() - kFrameW) / 2, (height() - kFrameH) / 2, kFrameW, kFrameH);
+    QSize size =
+        QSize(kFrameW, kFrameH).scaled(qMin(width(), kFrameW), qMin(height(), kFrameH), Qt::KeepAspectRatio);
+    return QRect((width() - size.width()) / 2, (height() - size.height()) / 2, size.width(), size.height());
 }
 
 void ConfirmDialog::updateLayout()
@@ -152,4 +155,13 @@ bool ConfirmDialog::eventFilter(QObject *watched, QEvent *event)
     if (watched == parentWidget() && event->type() == QEvent::Resize && isVisible())
         updateLayout();
     return QWidget::eventFilter(watched, event);
+}
+
+void ConfirmDialog::useRetryActions() {
+    Art::styleAction(m_confirmBtn, "再试一次", true);
+    Art::styleAction(m_cancelBtn, "返回选关", false);
+    // 让失败操作与正文分开，避免紧贴分数。
+    auto layout = static_cast<QVBoxLayout *>(m_content->layout());
+    layout->setStretch(0, 3);
+    layout->setStretch(layout->count() - 1, 1);
 }

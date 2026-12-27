@@ -16,10 +16,12 @@ public:
     ~Widget() override;
 
 protected:
-    void showEvent(QShowEvent *event) override;
-    void changeEvent(QEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
+  void showEvent(QShowEvent *event) override;
+  void changeEvent(QEvent *event) override;
 
 private:
-    QStackedWidget *m_stack = nullptr; // 多页面容器
+  class QSizeGrip *grip = nullptr;
+  QStackedWidget *m_stack = nullptr; // 多页面容器
 };
 #endif // WIDGET_H

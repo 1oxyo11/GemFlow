@@ -6,6 +6,7 @@
 #include <QVector>
 
 class LevelButton;
+class QLabel;
 class QShowEvent;
 
 // 关卡选择页：模式选择 → 关卡选择 → 棋盘（步数模式进 MovesPage，限时模式进 TimedPage）。
@@ -29,9 +30,10 @@ protected:
     void showEvent(QShowEvent *event) override; // 每次显示时重读进度并刷新各关锁定状态
 
 private:
-    void refreshLevels(); // 按 ProgressStore 当前模式的解锁状态逐个刷新圆盘（锁头 <-> 数字圆盘）
+  QLabel *modeLabel;
+  void refreshLevels(); // 按 ProgressStore 当前模式的解锁状态逐个刷新圆盘（锁头 <-> 数字圆盘）
 
-    ProgressStore::Mode m_mode = ProgressStore::Mode::Moves; // 当前模式，默认步数模式
-    QVector<LevelButton *> m_levelButtons;                   // 12 个关卡圆盘按钮，下标 0~11 对应第 1~6 关
+  ProgressStore::Mode m_mode = ProgressStore::Mode::Moves; // 当前模式，默认步数模式
+  QVector<LevelButton *> m_levelButtons;                   // 6 个关卡圆盘按钮，下标 0~5 对应第 1~6 关
 };
 #endif // LEVELPAGE_H

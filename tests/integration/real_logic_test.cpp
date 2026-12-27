@@ -299,6 +299,8 @@ int main(int argc, char** argv)
         const bool maximum = r.value("stars").toInt() == 2 && r.value("bestScore").toInt() == 3860;
         ProgressStore::reload();
         const bool reload = ProgressStore::isCleared(ProgressStore::Mode::Moves, 1) && !ProgressStore::isCleared(ProgressStore::Mode::Timed, 1);
+        auto shown=ProgressStore::result(ProgressStore::Mode::Moves,1);
+        expect(shown.stars==2 && shown.bestScore==3860 && ProgressStore::result(ProgressStore::Mode::Timed,1).stars==0, "Level summary uses the correct mode and maxima", "moves 2 stars / 3860");
         expect(saved && maximum && reload, "ProgressStore real save: mode isolation, high-water marks, reload", "stars=" + std::to_string(r.value("stars").toInt()) + " best=" + std::to_string(r.value("bestScore").toInt()));
         ProgressStore::markCleared(ProgressStore::Mode::Timed, 1, 1, 2700);
         const bool independent = ProgressStore::isCleared(ProgressStore::Mode::Timed, 1) && ProgressStore::isUnlocked(ProgressStore::Mode::Timed, 2) && !ProgressStore::isCleared(ProgressStore::Mode::Timed, 2);

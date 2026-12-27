@@ -131,46 +131,47 @@ int main(int argc, char **argv) {
     }
     // 固定种子，使用首轮启发式策略，不把结果当作真人通关率。
     int cascades = 0;
-    for (int level = 1; level <= 6; level++) {
-        int passed = 0, total = 0;
-        for (seed = 1; seed <= 30; seed++) {
-            ScoreManager::setup(b, level, seed);
-            int layers = 0;
-            for (int ice : b.ice)
-                layers += ice;
-            CHECK(layers == (level < 4 ? 0 : level == 4 ? 6 : level == 5 ? 8 : 12));
-            int score = 0;
-            for (int step = 1; step <= ScoreManager::movesForLevel(level); step++) {
-                CHECK(!E::hasMatch(b));
-                auto rng = b.rng;
-                auto m = E::hint(b);
-                CHECK(m.from >= 0 && !b.ice[m.from] && !b.ice[m.to] && rng == b.rng);
-                b.swapCells(m.from / 8, m.from % 8, m.to / 8, m.to % 8);
-                for (int round = 1; round <= E::kMaxCascade; round++) {
-                    auto w = round == 1 ? E::resolve(b, m.from, m.to) : E::resolve(b);
-                    CHECK(!w.hits.isEmpty());
-                    if (round > 1)
-                        cascades++;
-                    score += ScoreManager::calculateComboScore(w.score, round);
-                    b = w.after;
-                    E::dropAndRefill(b);
-                    for (int i = 0; i < 64; i++)
-                        CHECK(b.color(i) != Empty);
-                    if (!E::hasMatch(b))
+    for (bool first : {false, true})
+        for (int level = 1; level <= 6; level++) {
+            int passed = 0, total = 0;
+            for (seed = 1; seed <= 30; seed++) {
+                ScoreManager::setup(b, level, seed);
+                int layers = 0;
+                for (int ice : b.ice)
+                    layers += ice;
+                CHECK(layers == (level < 4 ? 0 : level == 4 ? 6 : level == 5 ? 8 : 12));
+                int score = 0;
+                for (int step = 1; step <= ScoreManager::movesForLevel(level); step++) {
+                    CHECK(!E::hasMatch(b));
+                    auto rng = b.rng;
+                    auto m = E::hint(b, first);
+                    CHECK(m.from >= 0 && !b.ice[m.from] && !b.ice[m.to] && rng == b.rng);
+                    b.swapCells(m.from / 8, m.from % 8, m.to / 8, m.to % 8);
+                    for (int round = 1; round <= E::kMaxCascade; round++) {
+                        auto w = round == 1 ? E::resolve(b, m.from, m.to) : E::resolve(b);
+                        CHECK(!w.hits.isEmpty());
+                        if (round > 1)
+                            cascades++;
+                        score += ScoreManager::calculateComboScore(w.score, round);
+                        b = w.after;
+                        E::dropAndRefill(b);
+                        for (int i = 0; i < 64; i++)
+                            CHECK(b.color(i) != Empty);
+                        if (!E::hasMatch(b))
+                            break;
+                    }
+                    if (E::hasMatch(b) || !E::hasPossibleMove(b))
+                        CHECK(E::shuffle(b));
+                    if (score >= ScoreManager::targetForLevel(level)) {
+                        passed++;
+                        total += step;
                         break;
-                }
-                if (E::hasMatch(b) || !E::hasPossibleMove(b))
-                    CHECK(E::shuffle(b));
-                if (score >= ScoreManager::targetForLevel(level)) {
-                    passed++;
-                    total += step;
-                    break;
+                    }
                 }
             }
+            std::cout << (first ? "first " : "hint ") << "level=" << level << " passed=" << passed
+                      << "/30 meanWinningSteps=" << double(total) / qMax(passed, 1) << std::endl;
         }
-        std::cout << "level=" << level << " passed=" << passed
-                  << "/30 meanWinningSteps=" << double(total) / qMax(passed, 1) << std::endl;
-    }
     CHECK(cascades > 0);
     std::cout << "cascade waves=" << cascades << std::endl;
 }

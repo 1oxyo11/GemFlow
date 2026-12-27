@@ -1,3 +1,4 @@
+#include "art.h"
 #include <QTimer>
 #include "stardialog.h"
 #include "basiclayout.h"
@@ -12,14 +13,12 @@ constexpr int kFrameW = 384; // 竖版边框逻辑宽度（素材 864 宽 / 2.25
 constexpr int kFrameH = 512; // 竖版边框逻辑高度（素材 1152 高 / 2.25 倍密度）
 constexpr qreal kFrameDpr = 2.25;
 constexpr int kCornerRadius = 10; // 与 BasicLayout 卡片圆角一致，遮罩圆角对齐卡片
-constexpr int kConfirmW = 142;    // 与 ConfirmDialog 的确定按钮同尺寸
-constexpr int kConfirmH = 32;
 } // namespace
 
 StarDialog::StarDialog(QWidget *parent) : QWidget(parent) {
     const char *const paths[3] = {":/ui/result_1star.png", ":/ui/result_2star.png", ":/ui/result_3star.png"};
     for (int i = 0; i < 3; ++i) {
-        m_starPix[i].load(QString::fromLatin1(paths[i]));
+        m_starPix[i] = Art::pix(QString::fromLatin1(paths[i]));
         m_starPix[i].setDevicePixelRatio(kFrameDpr);
     }
 
@@ -51,7 +50,14 @@ StarDialog::StarDialog(QWidget *parent) : QWidget(parent) {
     m_detail->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     m_detail->setStyleSheet(QString("color: #2b2b2b; font-family: '%1'; font-size: 18px;").arg(family));
 
-    m_confirmBtn = BasicLayout::makeArtButton(":/ui/confirm_btn.png", QSize(kConfirmW, kConfirmH));
+    back = new QPushButton(this);
+    Art::styleAction(back, "返回选关", false);
+    connect(back, &QPushButton::clicked, this, [this] {
+        hide();
+        emit returnRequested();
+    });
+    m_confirmBtn = new QPushButton(this);
+    Art::styleAction(m_confirmBtn, "下一关", true);
     m_confirmBtn->setParent(this); // makeArtButton 不带父对象；本弹窗不用布局而是手动摆位置，必须显式挂进来
     m_confirmBtn->setObjectName("starDialogConfirmBtn");
     connect(m_confirmBtn, &QPushButton::clicked, this, [this]() {
@@ -64,6 +70,10 @@ StarDialog::StarDialog(QWidget *parent) : QWidget(parent) {
     hide();
 }
 
+void StarDialog::setFinal(bool last) {
+    back->setHidden(last);
+    m_confirmBtn->setText(last ? "返回选关" : "下一关");
+}
 void StarDialog::showResult(const QString &title, int stars, int finalScore, int actualScore, int bonus,
                             const QString &bonusLabel) {
     m_stars = 1;
@@ -93,7 +103,9 @@ void StarDialog::showResult(const QString &title, int stars, int finalScore, int
 }
 
 QRect StarDialog::frameRect() const {
-    return QRect((width() - kFrameW) / 2, (height() - kFrameH) / 2, kFrameW, kFrameH);
+    QSize size =
+        QSize(kFrameW, kFrameH).scaled(qMin(width(), kFrameW), qMin(height(), kFrameH), Qt::KeepAspectRatio);
+    return QRect((width() - size.width()) / 2, (height() - size.height()) / 2, size.width(), size.height());
 }
 
 void StarDialog::updateLayout() {
@@ -114,8 +126,9 @@ void StarDialog::updateLayout() {
     m_scoreCaption->setGeometry(rectAt(0.15, 0.515, 0.70, 0.06));
     m_scoreValue->setGeometry(rectAt(0.15, 0.575, 0.70, 0.11));
     m_detail->setGeometry(rectAt(0.15, 0.70, 0.70, 0.10));
-    m_confirmBtn->setGeometry(QRect(fr.x() + (fr.width() - kConfirmW) / 2,
-                                    fr.y() + qRound(fr.height() * 0.815), kConfirmW, kConfirmH));
+    int y = fr.y() + qRound(fr.height() * .815);
+    back->move(fr.center().x() - 108, y);
+    m_confirmBtn->move(fr.center().x() + (back->isHidden() ? -52 : 4), y);
 }
 
 void StarDialog::paintEvent(QPaintEvent *) {

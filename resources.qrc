@@ -11,7 +11,7 @@
         <file alias="play.png">assets/icons/play.png</file>
     </qresource>
     <qresource prefix="/ui">
-        <file alias="card_bg.png">assets/ui/card_bg.png</file>
+        <file alias="card_bg.png">assets/ui/valley.png</file>
         <file alias="start_btn.png">assets/ui/start_btn.png</file>
         <file alias="mode_moves.png">assets/ui/mode_moves.png</file>
         <file alias="mode_timed.png">assets/ui/mode_timed.png</file>

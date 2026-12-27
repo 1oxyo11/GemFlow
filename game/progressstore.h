@@ -26,6 +26,10 @@ public:
         Timed  // 限时模式 → "timedLevels"
     };
 
+    struct Result {
+        int stars = 0, bestScore = 0;
+    };
+    static Result result(Mode mode, int level);
     static bool isCleared(Mode mode, int level);   // 第 level 关是否已通关
     static bool isUnlocked(Mode mode, int level);  // 第 level 关是否可选（第 1 关恒解锁，其余要同模式前一关已通关）
     static bool markCleared(Mode mode, int level, int stars,

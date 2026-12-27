@@ -9,6 +9,11 @@
 | MatchEngine::shuffle(board) | 返回成功标记，失败保留原盘与随机状态 |
 | Session::save / load | 返回 bool / optional。版本 1，校验模式、预算、等级、分数、随机状态、64 格范围与可玩性 |
 | PlayTools::reset / load | 新局或读档时建立历史起点，限时恢复剩余毫秒 |
+| Art::pix / styleAction | 按明度蒙版对 UI 灰度原稿分色并缓存；统一主次操作按钮样式 |
+| BoardArea | 外层布局容器，缩放与跨屏时保持内部 BoardWidget 居中正方形 |
+| ProgressStore::result | 读取指定模式与关卡的历史最高分及星数 |
+| StarDialog::setFinal / returnRequested | 末关隐藏“返回选关”并将主按钮改为返回；前五关提供双按钮直达下一关或选关 |
+| ConfirmDialog::useRetryActions | 失败弹窗复用主次操作按钮（再试一次 / 返回选关）并与正文拉开间距 |
 
 ## 音效同学接入点
 

@@ -11,8 +11,13 @@ classDiagram
     MovesPage *-- GemBoard
     TimedPage *-- GemBoard
     CasualPage *-- GemBoard
+    MovesPage --> BoardArea
+    TimedPage --> BoardArea
+    CasualPage --> BoardArea
+    BoardArea *-- BoardWidget
     BoardWidget --> GemBoard
     BoardWidget --> MatchEngine
+    BoardWidget --> Art
     MatchEngine --> Wave
     MatchEngine --> ScoreManager
     Wave *-- GemBoard

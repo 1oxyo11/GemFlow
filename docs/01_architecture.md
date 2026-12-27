@@ -1,6 +1,6 @@
 # 软件架构
 
-Widget 负责页面切换。三种页面各持有 GemBoard 和计分预算，BoardWidget 负责输入与时间轴，MatchEngine 计算单轮，PlayTools 统一工具栏与历史。Session 持久化检查点，ProgressStore 独立保存已通关成绩。回放使用局部棋盘副本，不连接页面计分槽。
+Widget 负责页面切换与跨屏尺寸钳制。三种页面各持有 GemBoard 和计分预算，BoardArea 包装棋盘并保证居中正方形缩放，BoardWidget 负责输入与时间轴，MatchEngine 计算单轮，PlayTools 统一工具栏与历史。Art（`core/art.h`）以灰度线稿作为明度蒙版，按纸面、金属、珐琅和五角星遮罩分色并写入 `QPixmapCache`。Session 持久化检查点，ProgressStore 独立保存并查询已通关成绩（`result()`）。回放使用局部棋盘副本，不连接页面计分槽。
 
 ## 数据结构与复杂度
 

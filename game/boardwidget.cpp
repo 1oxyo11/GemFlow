@@ -87,6 +87,9 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
     gap=new QTimer(this);
     gap->setSingleShot(true);
     connect(gap,&QTimer::timeout,this,&BoardWidget::startClearPhase);
+    connect(this,&BoardWidget::boardIdle,this,[this]{
+        wave.created.clear();
+    });
     m_boardPix.load(":/ui/board.png");
     m_gemPix[Red]    = QPixmap(":/gems/red.png");
     m_gemPix[Orange] = QPixmap(":/gems/orange.png");
@@ -164,6 +167,7 @@ void BoardWidget::resetForNewGame()
     suggestion={};
     dragging=manual=false;
     hover=-1;
+    contrast=QSettings().value("contrast",false).toBool();
     bool fast=QSettings().value("fast",false).toBool();
     m_swapTimeline->setDuration(fast?65:200);
     m_clearTimeline->setDuration(fast?70:kClearDuration);
@@ -193,8 +197,7 @@ void BoardWidget::resetForNewGame()
 void BoardWidget::setInputEnabled(bool enabled)
 {
     m_inputEnabled = enabled;
-    if (!enabled)
-        setSelection(-1, -1);
+    if (!enabled){suggestion={};idle->stop();setSelection(-1,-1);}
 }
 
 bool BoardWidget::isBusy() const
@@ -734,7 +737,7 @@ void BoardWidget::badge(QPainter &p,QRectF r,int i){
     if(k!=Power::None){
         auto center=r.center();
         qreal radius=r.width()*.27;
-        p.setBrush(QColor("#302337"));p.setPen(QPen(Qt::white,1.5));
+        if(m_phase==Phase::Falling && !wave.created.isEmpty())radius*=1+.22*std::sin(kPi*m_fallProgress);p.setBrush(QColor("#302337"));p.setPen(QPen(Qt::white,contrast?3:1.5));
         p.drawEllipse(center,radius,radius);
         if(k==Power::Rainbow){
             for(int n=0;n<6;n++){p.setPen(QPen(paletteGems[n],4));p.drawArc(r.adjusted(13,13,-13,-13),960*n,960);}
@@ -747,11 +750,11 @@ void BoardWidget::badge(QPainter &p,QRectF r,int i){
         }
     }
     if(m_model->ice[i]){
-        p.setPen(QPen(QColor("#4d99bc"),2));p.setBrush(QColor(165,225,255,135));
+        p.setPen(QPen(QColor(contrast?"#13436a":"#4d99bc"),contrast?3:2));p.setBrush(QColor(165,225,255,98));
         p.drawRoundedRect(r,5,5);
         p.setPen(QPen(Qt::white,2));
         p.drawLine(r.topLeft()+QPointF(4,16),r.topLeft()+QPointF(16,4));
-        if(m_model->ice[i]==2)p.drawRoundedRect(r.adjusted(4,4,-4,-4),4,4);
+        p.setBrush(Qt::NoBrush);if(m_model->ice[i]==2)p.drawRoundedRect(r.adjusted(4,4,-4,-4),4,4);
     }
     p.restore();
 }

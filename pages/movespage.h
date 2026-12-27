@@ -4,6 +4,8 @@
 #include "basiclayout.h"
 #include "gemboard.h"
 
+class PlayTools;
+struct Snapshot;
 class BoardWidget;
 class ConfirmDialog;
 class QLabel;
@@ -28,10 +30,13 @@ public:
     explicit MovesPage(QWidget *parent = nullptr);
     void startLevel(int level); // 生成新棋盘并重置步数、分数、目标分与结算状态（从 LevelPage 选关进入时调用）
 
+    void restoreGame(const Snapshot &s);
 signals:
+    void savedGame();
     void backClicked(); // 确认退出/结算确定后由 Widget 切回 LevelPage（关卡选择）
 
 private:
+    PlayTools *tools=nullptr;
     void updateHud();
     void showShuffleToast(); // 死局自动洗牌完成后在棋盘中央弹 ~1.2 秒"棋盘已重新排列"
     void onTurnFinished();   // 一次交换的级联结束：通关/失败结算，或继续玩

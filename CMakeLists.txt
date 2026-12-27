@@ -24,6 +24,7 @@ endif()
 qt_add_executable(GemFlow
     WIN32 MACOSX_BUNDLE
     main.cpp
+    game/session.cpp pages/playtools.cpp
     core/widget.cpp
     core/widget.h
     core/basiclayout.cpp

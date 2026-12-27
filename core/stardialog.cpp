@@ -1,3 +1,4 @@
+#include <QTimer>
 #include "stardialog.h"
 #include "basiclayout.h"
 
@@ -68,7 +69,15 @@ StarDialog::StarDialog(QWidget *parent)
 void StarDialog::showResult(const QString &title, int stars, int finalScore, int actualScore, int bonus,
                             const QString &bonusLabel)
 {
-    m_stars = qBound(1, stars, 3); // 通关按规则至少 1 星，这里再兜个底
+    m_stars=1;
+    auto timer=findChild<QTimer*>("stars");
+    if(!timer){timer=new QTimer(this);timer->setObjectName("stars");}
+    timer->stop();timer->disconnect();
+    connect(timer,&QTimer::timeout,this,[this,timer,stars]{
+        if(!isVisible() || m_stars>=qMin(stars,3)){timer->stop();return;}
+        ++m_stars;update();
+    });
+    if(stars>1)timer->start(260); // 通关按规则至少 1 星，这里再兜个底
     m_title->setText(title);
     m_scoreValue->setText(QString::number(finalScore));
     m_detail->setText(QStringLiteral("消除得分 %1\n%2 +%3").arg(actualScore).arg(bonusLabel).arg(bonus));

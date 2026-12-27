@@ -70,6 +70,7 @@ if(GEMFLOW_BUILD_REAL_TESTS AND TARGET Qt6::Core AND PROJECT_NAME STREQUAL "GemF
         set(GEMFLOW_GUI_TEST_DIR "$<TARGET_FILE_DIR:gem_real_gui_test>")
         add_executable(gem_real_gui_test
             integration/real_gui_test.cpp
+            ${GEMFLOW_GAME_DIR}/session.cpp ${GEMFLOW_PAGES_DIR}/playtools.cpp
             ${GEMFLOW_GAME_DIR}/gemboard.cpp ${GEMFLOW_GAME_DIR}/gemboard.h
             ${GEMFLOW_GAME_DIR}/matchengine.cpp ${GEMFLOW_GAME_DIR}/matchengine.h
             ${GEMFLOW_GAME_DIR}/scoremanager.cpp ${GEMFLOW_GAME_DIR}/scoremanager.h

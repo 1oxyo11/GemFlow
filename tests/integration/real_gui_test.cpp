@@ -434,8 +434,12 @@ int main(int argc, char** argv)
         waitUntil([&]() { return ce.turn >= 1 && !cb->isBusy(); }); pump(150);
         shot(casual, QStringLiteral("hw-casual-after-one-move"));
         const bool noPause = casual->findChild<QPushButton*>("pauseBtn") == nullptr;
-        expect(ce.valid == 1 && ce.rounds >= 1 && actualAccumScore(ce) == casual->m_score && casual->m_score >= 700 && noPause && noVisibleDialog(casual), "G11 M04", "真实休闲模式：一次有效交换后累计显示真实各轮 points，无步数/限时/暂停/结算弹窗", QStringLiteral("rounds=%1 points=[%2] score=%3 actual_accum=%4 validSwap=%5 has_pause_button=%6 dialog_visible=%7").arg(ce.rounds).arg(listPoints(ce)).arg(casual->m_score).arg(actualAccumScore(ce)).arg(ce.valid).arg(!noPause).arg(!noVisibleDialog(casual)));
+        expect(ce.valid == 1 && ce.rounds >= 1 && actualAccumScore(ce) == casual->m_score && casual->m_score >= 700 && !noPause && noVisibleDialog(casual), "G11 M04", "真实休闲模式：一次有效交换后累计显示真实各轮 points，有暂停，无步数/限时/自动结算弹窗", QStringLiteral("rounds=%1 points=[%2] score=%3 actual_accum=%4 validSwap=%5 has_pause_button=%6 dialog_visible=%7").arg(ce.rounds).arg(listPoints(ce)).arg(casual->m_score).arg(actualAccumScore(ce)).arg(ce.valid).arg(!noPause).arg(!noVisibleDialog(casual)));
         // Actual back confirmation: Cancel stays on page; Confirm exits.
+        clickButton(casual,QStringLiteral("pauseBtn"));
+        expect(visibleDialogText(casual).contains("游戏暂停中"),"G11 pause","休闲暂停弹窗可见");
+        clickDialogButton(casual,QStringLiteral("dialogConfirmBtn"));
+        expect(noVisibleDialog(casual),"G11 resume","恢复休闲对局");
         clickButton(casual, QStringLiteral("backBtn"));
         const QString back = visibleDialogText(casual);
         shot(casual, QStringLiteral("hw-casual-exit-confirm"));

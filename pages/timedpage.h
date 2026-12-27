@@ -5,6 +5,8 @@
 #include "gemboard.h"
 #include <QElapsedTimer>
 
+class PlayTools;
+struct Snapshot;
 class BoardWidget;
 class ConfirmDialog;
 class QLabel;
@@ -30,7 +32,9 @@ public:
     explicit TimedPage(QWidget *parent = nullptr);
     void startLevel(int level); // 生成新棋盘并重置计时、分数、目标分与结算状态（从 LevelPage 选关进入时调用）
 
+    void restoreGame(const Snapshot &s);
 signals:
+    void savedGame();
     void backClicked(); // 确认退出/结算确定后由 Widget 切回 LevelPage（关卡选择）
 
 protected:
@@ -38,6 +42,7 @@ protected:
     void hideEvent(QHideEvent *event) override; // 页面切走时停表（退出/结算后回选关页，不在后台继续倒计时）
 
 private:
+    PlayTools *tools=nullptr;
     qint64 remainingMs() const;    // 剩余毫秒：运行中 = 基准剩余毫秒 - QElapsedTimer 已走毫秒；冻结中 = 基准值
     int remainingSeconds() const;  // 剩余秒数（开局 120，每秒减 1，归零即时间耗尽）：等价于剩余毫秒向上取整到秒
     void pauseClock();             // 暂停：把当前剩余毫秒数存进基准值，停掉刷新定时器并让 QElapsedTimer 失效

@@ -98,6 +98,7 @@ private:
     Move suggestion;
     int hover=-1;
     QPointF press;
+    bool contrast=false;
     bool dragging=false, manual=false;
     QTimer *idle, *gap;
     void exchange(int i,int j);

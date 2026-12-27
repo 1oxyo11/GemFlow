@@ -1,3 +1,5 @@
+#include "session.h"
+#include <QMenu>
 #include "startpage.h"
 
 #include <QIcon>
@@ -31,5 +33,22 @@ StartPage::StartPage(QWidget *parent)
     m_contentLayout->addStretch();
     m_contentLayout->addWidget(start, 0, Qt::AlignHCenter);
     m_contentLayout->addStretch();
+    auto resume=new QPushButton("继续游戏");
+    resume->setObjectName("resume");
+    m_contentLayout->insertWidget(4,resume,0,Qt::AlignHCenter);
+    connect(resume,&QPushButton::clicked,this,[this,resume]{
+        QMenu menu;
+        for(int i=0;i<3;i++)if(auto s=Session::load(ModeId(i))){
+            auto text=QStringList{"步数","限时","休闲"}[i];
+            menu.addAction(text+QString("  %1 分").arg(s->score),this,[this,i]{emit resumeClicked(i);});
+        }
+        menu.exec(resume->mapToGlobal(QPoint(0,resume->height())));
+    });
+    refresh();
     m_contentLayout->addWidget(settings);
+}
+
+void StartPage::refresh(){
+    auto resume=findChild<QPushButton*>("resume");
+    resume->setEnabled(Session::load(ModeId::Moves)||Session::load(ModeId::Timed)||Session::load(ModeId::Casual));
 }

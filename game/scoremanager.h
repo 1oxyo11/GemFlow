@@ -7,8 +7,7 @@
 
 // 一次关卡结算的结果（实际消除得分达到目标分才算通关，
 // 通关后按模式折算奖励——步数模式用剩余步数、限时模式用剩余秒数——最终得分再按目标分倍率评 1~3 星）
-struct SettleResult
-{
+struct SettleResult {
     int level = 1;       // 关卡号
     int targetScore = 0; // 本关目标分（步数模式 = levels.targetScore，限时模式 = 步数目标 × 0.85）
     int actualScore = 0; // 实际消除得分（基础消除 + 连击 + 特殊宝石）
@@ -22,9 +21,8 @@ struct SettleResult
 // 计分管理器：纯逻辑，不依赖任何控件，所有分值规则来自 JSON 配置
 // （优先读程序目录下的 scoring.json，方便调数值不重编译；没有则读内置资源 :/config/scoring.json）。
 // 计分公式：S_final = S_match + S_combo + S_special + S_moveBonus
-class ScoreManager
-{
-public:
+class ScoreManager {
+  public:
     // 单个匹配组的基础分：按颗数和形状区分——
     // 直线 3/4/5 颗为 300/500/800，L/T 形（非直线的交叉组）700，6 颗及以上 1000 起（每多 1 颗 +200）
     static int matchBaseScore(int cellCount, bool straight);
@@ -50,8 +48,9 @@ public:
     static int movesForLevel(int level);
 
     // 限时模式：每局总秒数（JSON 的 timed.seconds，默认 120）
-    static int timedSeconds(int level=1);
-    static void setup(GemBoard &board,int level);
+    static int timedSeconds(int level = 1);
+    static void setup(GemBoard &board, int level, unsigned seed = 0);
+    static int threshold(int target, int stars);
     // 限时模式目标分 = 步数模式目标分 × timed.targetScale（默认 0.85，即下调 15%）；星级倍率沿用 1.0/1.2/1.5
     static int timedTargetForLevel(int level);
     // 剩余时间奖励：剩余秒数 × timed.bonusPerSecond（默认 20）（只有通关后才计入，与步数奖励互斥）

@@ -30,9 +30,11 @@ public:
 
     void suggest();
     void shuffleNow();
-    std::function<bool()> allow=[](){return true;};
-signals:
+    std::function<bool()> allow = []() { return true; };
+  signals:
     void manualShuffle();
+    void waveEffects(int created, int triggered, int iceHits);
+    void rejectedSwap();
     void validSwap();      // 交换滑完并确认能形成匹配（无效交换滑回原位不发）
     void scored(int points); // 一轮消除判定完成时发一次：本轮基础分之和 × 连击倍率（ScoreManager 计算）
     void turnFinished();   // 一次交换引发的全部消除/级联结束、盘面稳定时发一次（死局洗牌之前），页面据此判断通关/失败
@@ -40,11 +42,13 @@ signals:
     void boardIdle();      // 棋盘从任意动画阶段回到空闲时发一次（有效交换走 turnFinished 后再发、无效交换回弹完发、洗牌完发）；限时模式时间归零后靠它补做结算
 
 protected:
-    void mouseMoveEvent(QMouseEvent*) override;
-    void mouseReleaseEvent(QMouseEvent*) override;
-    void leaveEvent(QEvent*) override;
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
+  void hideEvent(QHideEvent *) override;
+  void showEvent(QShowEvent *) override;
+  void mouseMoveEvent(QMouseEvent *) override;
+  void mouseReleaseEvent(QMouseEvent *) override;
+  void leaveEvent(QEvent *) override;
+  void paintEvent(QPaintEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
 
 private:
     // 当前播放阶段：只要不是 Idle 就不接受鼠标点击
@@ -96,13 +100,14 @@ private:
     GemBoard *m_model;
     Wave wave;
     Move suggestion;
-    int hover=-1;
+    int hover = -1;
     QPointF press;
-    bool contrast=false;
-    bool dragging=false, manual=false;
+    bool capped = false;
+    bool contrast = false;
+    bool dragging = false, manual = false;
     QTimer *idle, *gap;
-    void exchange(int i,int j);
-    void badge(QPainter &p,QRectF r,int i);
+    void exchange(int i, int j);
+    void badge(QPainter &p, QRectF r, int i);
     QTimeLine *m_pulse = nullptr;
     QTimeLine *m_popup = nullptr;
     int m_waveScore = 0;

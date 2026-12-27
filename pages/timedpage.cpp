@@ -141,8 +141,9 @@ TimedPage::TimedPage(QWidget *parent)
     constexpr int kBoardSize = 420;
     m_boardWidget = new BoardWidget(&m_board);
     m_boardWidget->setObjectName("board");
-    const int side=qBound(270,QGuiApplication::primaryScreen()->availableGeometry().height()-340,kBoardSize);
-    m_boardWidget->setFixedSize(side,side);
+    const int side =
+        qBound(270, QGuiApplication::primaryScreen()->availableGeometry().height() - 340, kBoardSize);
+    m_boardWidget->setFixedSize(side, side);
 
     // 洗牌提示浮层：挂在棋盘控件上，死局自动洗牌结束时盖在棋盘中央显示 1.2 秒（不拦鼠标）
     m_shuffleToast = new QLabel(QStringLiteral("棋盘已重新排列"), m_boardWidget);
@@ -163,7 +164,7 @@ TimedPage::TimedPage(QWidget *parent)
     // 顶部关卡横幅：放在内容区最上面，300x169（保持素材 16:9）
     LevelBanner *banner = new LevelBanner();
     banner->setObjectName("levelBanner");
-    banner->setFixedSize(200,112);
+    banner->setFixedSize(200, 112);
     m_banner = banner;
 
     // 左上角的圆形返回图标，写法同 ModePage 的 fnq 图标按钮
@@ -189,7 +190,8 @@ TimedPage::TimedPage(QWidget *parent)
         emit backClicked();
     });
     connect(back, &QPushButton::clicked, this, [this]() {
-        if(m_boardWidget->isBusy() || !m_boardWidget->allow())return;
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         if (m_settled)
             return;
         pauseClock(); // 确认弹窗期间先停表
@@ -216,7 +218,8 @@ TimedPage::TimedPage(QWidget *parent)
         resumeClock();
     });
     connect(pause, &QPushButton::clicked, this, [this, pause]() {
-        if(m_boardWidget->isBusy() || !m_boardWidget->allow())return;
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         if (m_settled || m_timeUp)
             return;
         // 暂停期间遮罩挡住底下所有点击，棋盘交互自然被冻结，时钟同时停走
@@ -228,23 +231,27 @@ TimedPage::TimedPage(QWidget *parent)
     // 通关结算弹窗：竖版星级边框（1/2/3 星三张素材，按结算星数选图），只有"确定"一个美术按钮，
     // 点确定后关弹窗并发 confirmed → 这里转成 backClicked 由 Widget 切回关卡选择
     m_starDialog = new StarDialog(this);
-    connect(m_starDialog,&StarDialog::confirmed,this,[this]{
-        if(m_level<6 && QMessageBox::question(this,"通关","继续挑战下一关？")==QMessageBox::Yes)startLevel(m_level+1);
-        else emit backClicked();
+    connect(m_starDialog, &StarDialog::confirmed, this, [this] {
+        if (m_level < 6 && QMessageBox::question(this, "通关", "继续挑战下一关？") == QMessageBox::Yes)
+            startLevel(m_level + 1);
+        else
+            emit backClicked();
     });
 
     // 失败结算弹窗：复用横向 ConfirmDialog，只保留"确定"按钮（默认美术图 confirm_btn），连接同上
     m_resultDialog = new ConfirmDialog(this);
     m_resultDialog->setCancelButton(QString());
-    connect(m_resultDialog,&ConfirmDialog::confirmed,this,[this]{
-        if(QMessageBox::question(this,"挑战结束","再试一次？")==QMessageBox::Yes)startLevel(m_level);
-        else emit backClicked();
+    connect(m_resultDialog, &ConfirmDialog::confirmed, this, [this] {
+        if (QMessageBox::question(this, "挑战结束", "再试一次？") == QMessageBox::Yes)
+            startLevel(m_level);
+        else
+            emit backClicked();
     });
 
     // 棋盘上方信息板：时间 + 分数 + 目标分共用一块石牌背景，294x84（保持裁边后素材 3.5:1）
     HudPlate *hud = new HudPlate();
     hud->setObjectName("hudPlate");
-    hud->setFixedSize(266,76);
+    hud->setFixedSize(266, 76);
     m_hud = hud;
     QHBoxLayout *hudRow = new QHBoxLayout();
     hudRow->addStretch();
@@ -279,20 +286,32 @@ TimedPage::TimedPage(QWidget *parent)
     // 棋盘任意动画回到空闲（含无效交换回弹、洗牌播完）：时间归零时若正在等动画结束，这里补做结算
     connect(m_boardWidget, &BoardWidget::boardIdle, this, &TimedPage::onBoardIdle);
 
-    tools=new PlayTools(m_boardWidget,ModeId::Timed,this);
-    m_contentLayout->insertWidget(m_contentLayout->count()-1,tools);
-    tools->capture=[this]{return Snapshot{m_board,ModeId::Timed,m_level,m_score,remainingMs()};};
-    tools->restore=[this](const Snapshot &s){
+    tools = new PlayTools(m_boardWidget, ModeId::Timed, this);
+    m_contentLayout->insertWidget(m_contentLayout->count() - 1, tools);
+    tools->capture = [this] { return Snapshot{m_board, ModeId::Timed, m_level, m_score, remainingMs()}; };
+    tools->restore = [this](const Snapshot &s) {
         m_boardWidget->resetForNewGame();
-        m_board=s.board;m_score=s.score;
-        stopClock();m_baseRemainingMs=s.budget;m_lastShownSeconds=-1;if(isVisible())resumeClock();
-        m_shuffleToast->hide();updateHud();
+        m_board = s.board;
+        m_score = s.score;
+        stopClock();
+        m_baseRemainingMs = s.budget;
+        m_lastShownSeconds = -1;
+        if (isVisible())
+            resumeClock();
+        m_shuffleToast->hide();
+        updateHud();
     };
-    tools->restart=[this]{startLevel(m_level);};
-    tools->saved=[this]{emit savedGame();};
-    tools->pause=[this]{pauseClock();};
-    tools->resume=[this]{resumeClock();};
-    m_boardWidget->allow=[this]{if(remainingMs()<=0){onTimeUp();return false;}return m_clock.isValid() && !m_settled;};
+    tools->restart = [this] { startLevel(m_level); };
+    tools->saved = [this] { emit savedGame(); };
+    tools->pause = [this] { pauseClock(); };
+    tools->resume = [this] { resumeClock(); };
+    m_boardWidget->allow = [this] {
+        if (remainingMs() <= 0) {
+            onTimeUp();
+            return false;
+        }
+        return m_clock.isValid() && !m_settled;
+    };
     startLevel(1);
 }
 
@@ -302,7 +321,7 @@ void TimedPage::startLevel(int level)
     m_tickTimer->stop();
     m_clock.invalidate();
     // 可能在上次动画播到一半时退出重进：先换新盘，再让棋盘停掉时间轴、清空动画状态
-    ScoreManager::setup(m_board,level);
+    ScoreManager::setup(m_board, level);
     m_boardWidget->resetForNewGame();
     static_cast<LevelBanner *>(m_banner)->setTitle(levelTitle(level));
     // 时限、目标分都来自计分配置（config/scoring.json 的 timed 节 + levels 表），不在代码里写死
@@ -441,14 +460,16 @@ void TimedPage::settleTimedNow()
     m_boardWidget->setInputEnabled(false); // 冻结棋盘：结算弹窗期间不能再操作，死局洗牌也会被跳过
     const SettleResult result = ScoreManager::settleTimed(m_score, remainingSeconds(), m_level);
     // 先落盘再弹窗：限时进度写进 progress.json 的 timedLevels 节，与步数模式的 levels 节互不影响
-    if (result.passed)
-        ProgressStore::markCleared(ProgressStore::Mode::Timed, result.level, result.stars, result.finalScore);
+    if (result.passed && !ProgressStore::markCleared(ProgressStore::Mode::Timed, result.level, result.stars,
+                                                     result.finalScore))
+        QMessageBox::warning(this, "成绩未写入", "关卡成绩仅在本次运行中有效。请检查程序目录写入权限。");
     showSettlement(result);
 }
 
 void TimedPage::updateHud()
 {
-    if(tools)tools->refresh();
+    if (tools)
+        tools->refresh();
     static_cast<HudPlate *>(m_hud)->setValues(remainingSeconds(), m_score, m_targetScore);
 }
 
@@ -469,8 +490,9 @@ void TimedPage::showShuffleToast()
 void TimedPage::showSettlement(const SettleResult &result)
 {
     if (result.passed) {
-        m_starDialog->showResult(result.level==6?QStringLiteral("全部完成！"):QStringLiteral("%1完成！").arg(levelTitle(result.level)), result.stars,
-                                 result.finalScore, result.actualScore, result.timeBonus,
+        m_starDialog->showResult(result.level == 6 ? QStringLiteral("全部完成！")
+                                                   : QStringLiteral("%1完成！").arg(levelTitle(result.level)),
+                                 result.stars, result.finalScore, result.actualScore, result.timeBonus,
                                  QStringLiteral("剩余时间奖励"));
         return;
     }
@@ -479,7 +501,7 @@ void TimedPage::showSettlement(const SettleResult &result)
                                     .arg(result.targetScore));
 }
 
-void TimedPage::restoreGame(const Snapshot &s){
+void TimedPage::restoreGame(const Snapshot &s) {
     startLevel(s.level);
     tools->load(s);
 }

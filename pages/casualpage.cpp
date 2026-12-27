@@ -119,8 +119,9 @@ CasualPage::CasualPage(QWidget *parent)
     constexpr int kBoardSize = 420;
     m_boardWidget = new BoardWidget(&m_board);
     m_boardWidget->setObjectName("board");
-    const int side=qBound(270,QGuiApplication::primaryScreen()->availableGeometry().height()-340,kBoardSize);
-    m_boardWidget->setFixedSize(side,side);
+    const int side =
+        qBound(270, QGuiApplication::primaryScreen()->availableGeometry().height() - 340, kBoardSize);
+    m_boardWidget->setFixedSize(side, side);
 
     // 洗牌提示浮层：挂在棋盘控件上，死局自动洗牌结束时盖在棋盘中央显示 1.2 秒（不拦鼠标）
     m_shuffleToast = new QLabel(QStringLiteral("棋盘已重新排列"), m_boardWidget);
@@ -135,7 +136,7 @@ CasualPage::CasualPage(QWidget *parent)
     // 顶部横幅：放在内容区最上面，300x169（保持素材 16:9）
     Banner *banner = new Banner();
     banner->setObjectName("levelBanner");
-    banner->setFixedSize(200,112);
+    banner->setFixedSize(200, 112);
     banner->setTitle(QStringLiteral("休闲模式"));
     m_banner = banner;
 
@@ -153,14 +154,15 @@ CasualPage::CasualPage(QWidget *parent)
     m_exitDialog = new ConfirmDialog(this);
     connect(m_exitDialog, &ConfirmDialog::confirmed, this, &CasualPage::backClicked);
     connect(back, &QPushButton::clicked, this, [this]() {
-        if(m_boardWidget->isBusy() || !m_boardWidget->allow())return;
+        if (m_boardWidget->isBusy() || !m_boardWidget->allow())
+            return;
         m_exitDialog->showMessage(QStringLiteral("是否要退出游戏？\n直接退出会导致当前记录丢失。"));
     });
 
     // 棋盘上方信息板：只有分数一项，294x84（保持裁边后素材 3.5:1）
     ScorePlate *hud = new ScorePlate();
     hud->setObjectName("hudPlate");
-    hud->setFixedSize(266,76);
+    hud->setFixedSize(266, 76);
     m_hud = hud;
     QHBoxLayout *hudRow = new QHBoxLayout();
     hudRow->addStretch();
@@ -188,26 +190,42 @@ CasualPage::CasualPage(QWidget *parent)
     });
     connect(m_boardWidget, &BoardWidget::boardShuffled, this, &CasualPage::showShuffleToast);
 
-    tools=new PlayTools(m_boardWidget,ModeId::Casual,this);
-    m_contentLayout->insertWidget(m_contentLayout->count()-1,tools);
-    tools->capture=[this]{return Snapshot{m_board,ModeId::Casual,1,m_score,0};};
-    tools->restore=[this](const Snapshot &s){
+    tools = new PlayTools(m_boardWidget, ModeId::Casual, this);
+    m_contentLayout->insertWidget(m_contentLayout->count() - 1, tools);
+    tools->capture = [this] { return Snapshot{m_board, ModeId::Casual, 1, m_score, 0}; };
+    tools->restore = [this](const Snapshot &s) {
         m_boardWidget->resetForNewGame();
-        m_board=s.board;m_score=s.score;
-        
-        m_shuffleToast->hide();updateHud();
+        m_board = s.board;
+        m_score = s.score;
+
+        m_shuffleToast->hide();
+        updateHud();
     };
-    tools->restart=[this]{startGame();};
-    tools->saved=[this]{emit savedGame();};
-    auto pause=new QPushButton("暂停");pause->setObjectName("pauseBtn");topRow->insertWidget(1,pause);
-    auto dialog=new ConfirmDialog(this);dialog->setCancelButton({});dialog->setConfirmButton(":/ui/continue_btn.png");
-    connect(pause,&QPushButton::clicked,this,[this,dialog]{if(!m_boardWidget->isBusy())dialog->showMessage("游戏暂停中");});
-    auto finish=new QPushButton("结束本局");topRow->addWidget(finish);
-    connect(finish,&QPushButton::clicked,this,[this]{
-        if(m_boardWidget->isBusy())return;
-        QSettings settings;int best=settings.value("best",0).toInt();
-        settings.setValue("best",qMax(best,m_score));
-        QMessageBox::information(this,"休闲结算",QString("本局 %1 分    最高 %2 分%3").arg(m_score).arg(qMax(best,m_score)).arg(m_score>best?"\n刷新纪录！":""));
+    tools->restart = [this] { startGame(); };
+    tools->saved = [this] { emit savedGame(); };
+    auto pause = new QPushButton("暂停");
+    pause->setObjectName("pauseBtn");
+    topRow->insertWidget(1, pause);
+    auto dialog = new ConfirmDialog(this);
+    dialog->setCancelButton({});
+    dialog->setConfirmButton(":/ui/continue_btn.png");
+    connect(pause, &QPushButton::clicked, this, [this, dialog] {
+        if (!m_boardWidget->isBusy())
+            dialog->showMessage("游戏暂停中");
+    });
+    auto finish = new QPushButton("结束本局");
+    topRow->addWidget(finish);
+    connect(finish, &QPushButton::clicked, this, [this] {
+        if (m_boardWidget->isBusy())
+            return;
+        QSettings settings;
+        int best = settings.value("best", 0).toInt();
+        settings.setValue("best", qMax(best, m_score));
+        QMessageBox::information(this, "休闲结算",
+                                 QString("本局 %1 分    最高 %2 分%3")
+                                     .arg(m_score)
+                                     .arg(qMax(best, m_score))
+                                     .arg(m_score > best ? "\n刷新纪录！" : ""));
         emit backClicked();
     });
     startGame();
@@ -228,7 +246,8 @@ void CasualPage::startGame()
 
 void CasualPage::updateHud()
 {
-    if(tools)tools->refresh();
+    if (tools)
+        tools->refresh();
     static_cast<ScorePlate *>(m_hud)->setScore(m_score);
 }
 
@@ -242,7 +261,7 @@ void CasualPage::showShuffleToast()
     m_toastTimer->start(1200);
 }
 
-void CasualPage::restoreGame(const Snapshot &s){
+void CasualPage::restoreGame(const Snapshot &s) {
     startGame();
     tools->load(s);
 }

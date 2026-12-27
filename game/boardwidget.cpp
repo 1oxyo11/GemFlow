@@ -32,14 +32,11 @@ constexpr qreal kShuffleArc = 0.22;
 constexpr qreal kShuffleSpinDeg = 180.0;
 constexpr qreal kPi = 3.14159265358979323846;
 
-const QColor paletteGems[] = {
-    QColor("#e52d5e"), QColor("#fa7421"), QColor("#f4cc16"),
-    QColor("#0cab79"), QColor("#2485ec"), QColor("#9951df")
-};
+const QColor paletteGems[] = {QColor("#e52d5e"), QColor("#fa7421"), QColor("#f4cc16"),
+                              QColor("#0cab79"), QColor("#2485ec"), QColor("#9951df")};
 
 // 保留铅笔线和透明边缘。左上方留出反光，右下方压暗。
-QPixmap tintGem(const QPixmap &source, QColor color)
-{
+QPixmap tintGem(const QPixmap &source, QColor color) {
     QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < image.height(); ++y) {
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -54,11 +51,10 @@ QPixmap tintGem(const QPixmap &source, QColor color)
             const double shine = 0.82 * std::exp(-28 * (dx * dx + dy * dy)) * ink;
             auto channel = [&](int base) {
                 const double pigment = base * (1.12 - 0.28 * v);
-                return qBound(0, qRound(18 * (1 - ink) + ink *
-                    (pigment + shine * (255 - pigment))), 255);
+                return qBound(0, qRound(18 * (1 - ink) + ink * (pigment + shine * (255 - pigment))), 255);
             };
-            line[x] = qRgba(channel(color.red()), channel(color.green()),
-                            channel(color.blue()), qAlpha(pixel));
+            line[x] =
+                qRgba(channel(color.red()), channel(color.green()), channel(color.blue()), qAlpha(pixel));
         }
     }
     return QPixmap::fromImage(image);
@@ -77,19 +73,18 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
     , m_model(model)
 {
     setMouseTracking(true);
-    idle=new QTimer(this);
+    idle = new QTimer(this);
     idle->setSingleShot(true);
     idle->setInterval(9000);
-    connect(idle,&QTimer::timeout,this,[this]{
-        if(isVisible() && QSettings().value("autoHint",true).toBool())suggest();
+    connect(idle, &QTimer::timeout, this, [this] {
+        if (isVisible() && QSettings().value("autoHint", true).toBool())
+            suggest();
     });
-    connect(this,&BoardWidget::boardIdle,this,[this]{idle->start();});
-    gap=new QTimer(this);
+    connect(this, &BoardWidget::boardIdle, this, [this] { idle->start(); });
+    gap = new QTimer(this);
     gap->setSingleShot(true);
-    connect(gap,&QTimer::timeout,this,&BoardWidget::startClearPhase);
-    connect(this,&BoardWidget::boardIdle,this,[this]{
-        wave.created.clear();
-    });
+    connect(gap, &QTimer::timeout, this, &BoardWidget::startClearPhase);
+    connect(this, &BoardWidget::boardIdle, this, [this] { wave.created.clear(); });
     m_boardPix.load(":/ui/board.png");
     m_gemPix[Red]    = QPixmap(":/gems/red.png");
     m_gemPix[Orange] = QPixmap(":/gems/orange.png");
@@ -97,7 +92,6 @@ BoardWidget::BoardWidget(GemBoard *model, QWidget *parent)
     m_gemPix[Green]  = QPixmap(":/gems/green.png");
     m_gemPix[Blue]   = QPixmap(":/gems/blue.png");
     m_gemPix[Purple] = QPixmap(":/gems/purple.png");
-
 
     for (int i = Red; i < Empty; ++i)
         m_gemPix[i] = tintGem(m_gemPix[i], paletteGems[i]);
@@ -164,14 +158,15 @@ void BoardWidget::resetForNewGame()
     // 这个函数不止是用于上面的情况，在未来新增的特殊情况需要用到
     gap->stop();
     idle->start();
-    suggestion={};
-    dragging=manual=false;
-    hover=-1;
-    contrast=QSettings().value("contrast",false).toBool();
-    bool fast=QSettings().value("fast",false).toBool();
-    m_swapTimeline->setDuration(fast?65:200);
-    m_clearTimeline->setDuration(fast?70:kClearDuration);
-    m_shuffleTimeline->setDuration(fast?180:kShuffleDuration);
+    suggestion = {};
+    dragging = manual = capped = false;
+    wave = {};
+    hover = -1;
+    contrast = QSettings().value("contrast", false).toBool();
+    bool fast = QSettings().value("fast", false).toBool();
+    m_swapTimeline->setDuration(fast ? 65 : 200);
+    m_clearTimeline->setDuration(fast ? 70 : kClearDuration);
+    m_shuffleTimeline->setDuration(fast ? 180 : kShuffleDuration);
     m_pulse->stop();
     m_popup->stop();
     m_swapTimeline->stop();
@@ -197,7 +192,12 @@ void BoardWidget::resetForNewGame()
 void BoardWidget::setInputEnabled(bool enabled)
 {
     m_inputEnabled = enabled;
-    if (!enabled){suggestion={};idle->stop();setSelection(-1,-1);}
+    if (!enabled) {
+        dragging = false;
+        suggestion = {};
+        idle->stop();
+        setSelection(-1, -1);
+    }
 }
 
 bool BoardWidget::isBusy() const
@@ -248,9 +248,10 @@ void BoardWidget::paintEvent(QPaintEvent *event)
                     continue;
                 const QPixmap &pix = m_gemPix[gem];
                 QRectF target = cellRect(row, col);
-                int idx=row*8+col;
-                if(idx==hover && !isBusy())target.adjust(-2,-2,2,2);
-                if ((row == m_selRow && col == m_selCol) || idx==suggestion.from || idx==suggestion.to) {
+                int idx = row * 8 + col;
+                if (idx == hover && !isBusy())
+                    target.adjust(-2, -2, 2, 2);
+                if ((row == m_selRow && col == m_selCol) || idx == suggestion.from || idx == suggestion.to) {
                     const qreal pulse = 0.5 - 0.5 * std::cos(2 * kPi * m_pulse->currentValue());
                     const qreal radius = target.width() * 0.68;
                     QRadialGradient halo(target.center(), radius);
@@ -264,7 +265,8 @@ void BoardWidget::paintEvent(QPaintEvent *event)
                     const qreal d = target.width() * (0.018 + 0.026 * pulse);
                     target.adjust(-d, -d, d, d);
                 }
-                painter.drawPixmap(target, pix, QRectF(pix.rect()));badge(painter,target,idx);
+                painter.drawPixmap(target, pix, QRectF(pix.rect()));
+                badge(painter, target, idx);
             }
         }
     }
@@ -275,33 +277,41 @@ void BoardWidget::paintEvent(QPaintEvent *event)
     if (m_swapAnim.running) {
         const qreal t = m_swapAnim.progress;
         const QSizeF gemSize = cellRect(0, 0).size();
-        auto drawMoving = [&](const QPointF &from, const QPointF &to, GemType gem,int idx) {
+        auto drawMoving = [&](const QPointF &from, const QPointF &to, GemType gem, int idx) {
             if (gem == Empty)
                 return;
             const QPointF delta = to - from;
             const qreal arc = (m_swapRevert ? -0.12 : 0.17) * std::sin(kPi * t);
             const QPointF pos = interpolate(from, to, t) + QPointF(delta.y(), -delta.x()) * arc;
             const QPixmap &pix = m_gemPix[gem];
-            painter.drawPixmap(QRectF(pos, gemSize), pix, QRectF(pix.rect()));badge(painter,QRectF(pos,gemSize),idx);
+            painter.drawPixmap(QRectF(pos, gemSize), pix, QRectF(pix.rect()));
+            badge(painter, QRectF(pos, gemSize), idx);
         };
         const GemType fromCell1 = m_model->at(m_swapAnim.row2, m_swapAnim.col2);
         const GemType fromCell2 = m_model->at(m_swapAnim.row1, m_swapAnim.col1);
-        drawMoving(m_swapAnim.startPos1, m_swapAnim.endPos1, fromCell1,m_swapAnim.row2*8+m_swapAnim.col2);
-        drawMoving(m_swapAnim.startPos2, m_swapAnim.endPos2, fromCell2,m_swapAnim.row1*8+m_swapAnim.col1);
+        drawMoving(m_swapAnim.startPos1, m_swapAnim.endPos1, fromCell1,
+                   m_swapAnim.row2 * 8 + m_swapAnim.col2);
+        drawMoving(m_swapAnim.startPos2, m_swapAnim.endPos2, fromCell2,
+                   m_swapAnim.row1 * 8 + m_swapAnim.col1);
     }
 
     // 消除动画：匹配到的宝石以格子中心为圆心缩小，同时淡出
     if (m_phase == Phase::Clearing) {
-        const qreal scale = 1.0 + 0.22 * std::sin(kPi * m_clearProgress) - 0.9 * m_clearProgress * m_clearProgress;
+        const qreal scale =
+            1.0 + 0.22 * std::sin(kPi * m_clearProgress) - 0.9 * m_clearProgress * m_clearProgress;
         painter.setOpacity(1.0 - m_clearProgress * m_clearProgress);
         for (const CellPos &c : m_clearCells) {
             const GemType gem = m_model->at(c.row, c.col);
             if (gem == Empty)
                 continue;
             const QRectF r = cellRect(c.row, c.col);
-            if(m_model->ice[c.row*8+c.col]){
-                painter.save();painter.setOpacity(1);painter.drawPixmap(r,m_gemPix[gem],QRectF(m_gemPix[gem].rect()));
-                painter.setOpacity(1-m_clearProgress);badge(painter,r,c.row*8+c.col);painter.restore();
+            if (m_model->ice[c.row * 8 + c.col]) {
+                painter.save();
+                painter.setOpacity(1);
+                painter.drawPixmap(r, m_gemPix[gem], QRectF(m_gemPix[gem].rect()));
+                painter.setOpacity(1 - m_clearProgress);
+                badge(painter, r, c.row * 8 + c.col);
+                painter.restore();
             }
             const QSizeF sz = r.size() * scale;
             const QRectF small(r.center().x() - sz.width() / 2.0, r.center().y() - sz.height() / 2.0,
@@ -315,8 +325,8 @@ void BoardWidget::paintEvent(QPaintEvent *event)
             painter.setBrush(paletteGems[gem]);
             for (int i = 0; i < 7; ++i) {
                 const qreal angle = 2 * kPi * i / 7 + c.row + c.col + p * 0.5;
-                const QPointF offset = QPointF(std::cos(angle), std::sin(angle))
-                    * (r.width() * (0.24 + 0.46 * p));
+                const QPointF offset =
+                    QPointF(std::cos(angle), std::sin(angle)) * (r.width() * (0.24 + 0.46 * p));
                 const qreal size = r.width() * (0.073 - 0.04 * p);
                 painter.drawEllipse(r.center() + offset, size, size);
             }
@@ -324,17 +334,44 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         }
         painter.setOpacity(1.0);
         painter.save();
-        painter.setOpacity(std::sin(kPi*m_clearProgress));
-        painter.setPen(QPen(QColor("#fff4ac"),4));
-        for(int i:wave.activated){
-            auto r=cellRect(i/8,i%8);auto center=r.center();
-            auto k=m_model->power[i];
-            if(k==Power::Row)painter.drawLine(QPointF(0,center.y()),QPointF(width(),center.y()));
-            else if(k==Power::Column)painter.drawLine(QPointF(center.x(),0),QPointF(center.x(),height()));
-            else if(k==Power::Rainbow){for(auto h:wave.hits){
-                painter.setPen(QPen(paletteGems[m_model->at(h.row,h.col)],1.4));
-                painter.drawLine(center,cellRect(h.row,h.col).center());}}
-            else {painter.setPen(QPen(QColor("#fff4ac"),4));painter.drawEllipse(center,r.width()*1.6*m_clearProgress,r.height()*1.6*m_clearProgress);}
+        painter.setOpacity(std::sin(kPi * m_clearProgress));
+        painter.setPen(QPen(QColor("#fff4ac"), 4));
+        if (wave.crossCenter >= 0) {
+            int row = wave.crossCenter / 8, col = wave.crossCenter % 8;
+            for (int d = -wave.crossRadius; d <= wave.crossRadius; d++) {
+                auto p = cellRect(row + d, col + d).center();
+                if (row + d >= 0 && row + d < 8)
+                    painter.drawLine(QPointF(0, p.y()), QPointF(width(), p.y()));
+                if (col + d >= 0 && col + d < 8)
+                    painter.drawLine(QPointF(p.x(), 0), QPointF(p.x(), height()));
+            }
+        }
+        if (wave.largeBomb >= 0) {
+            auto r = cellRect(wave.largeBomb / 8, wave.largeBomb % 8);
+            qreal radius = r.width() * 2.6 * m_clearProgress;
+            painter.drawEllipse(r.center(), radius, radius);
+        }
+        for (int i : wave.activated) {
+            auto r = cellRect(i / 8, i % 8);
+            auto center = r.center();
+            auto k = wave.effects[i];
+            if (k == Power::None)
+                continue;
+            painter.setPen(QPen(QColor("#fff4ac"), 4));
+            if (k == Power::Row)
+                painter.drawLine(QPointF(0, center.y()), QPointF(width(), center.y()));
+            else if (k == Power::Column)
+                painter.drawLine(QPointF(center.x(), 0), QPointF(center.x(), height()));
+            else if (k == Power::Rainbow) {
+                for (auto h : wave.hits) {
+                    painter.setPen(QPen(paletteGems[m_model->at(h.row, h.col)], 1.4));
+                    painter.drawLine(center, cellRect(h.row, h.col).center());
+                }
+            } else {
+                painter.setPen(QPen(QColor("#fff4ac"), 4));
+                painter.drawEllipse(center, r.width() * 1.6 * m_clearProgress,
+                                    r.height() * 1.6 * m_clearProgress);
+            }
         }
         painter.restore();
     }
@@ -360,9 +397,11 @@ void BoardWidget::paintEvent(QPaintEvent *event)
             const GemType gem = m_model->at(m.row, m.col);
             const QPixmap &pix = m_gemPix[gem];
             painter.save();
-            painter.setClipRect(QRectF(0,height()*(kGridStart+m.segmentTop*kGridPitch),width(),height()),Qt::IntersectClip);
+            painter.setClipRect(
+                QRectF(0, height() * (kGridStart + m.segmentTop * kGridPitch), width(), height()),
+                Qt::IntersectClip);
             painter.drawPixmap(cur, pix, QRectF(pix.rect()));
-            badge(painter,cur,m.row*8+m.col);
+            badge(painter, cur, m.row * 8 + m.col);
             painter.restore();
         }
         painter.restore();
@@ -392,10 +431,19 @@ void BoardWidget::paintEvent(QPaintEvent *event)
             const QRectF cur(pos, to.size());
             const QPixmap &pix = m_gemPix[gem];
             painter.save();
-            if(m_model->ice[m.row*8+m.col]){painter.drawPixmap(to,pix,QRectF(pix.rect()));badge(painter,to,m.row*8+m.col);painter.restore();continue;} painter.translate(cur.center());
+            if (m_model->ice[m.row * 8 + m.col]) {
+                painter.drawPixmap(to, pix, QRectF(pix.rect()));
+                badge(painter, to, m.row * 8 + m.col);
+                painter.restore();
+                continue;
+            }
+            painter.translate(cur.center());
             painter.rotate(kShuffleSpinDeg * envelope * m.spin);
             painter.scale(scale, scale);
-            painter.drawPixmap(QRectF(-cur.width() / 2.0, -cur.height() / 2.0, cur.width(), cur.height()), pix, QRectF(pix.rect()));badge(painter,QRectF(-cur.width()/2,-cur.height()/2,cur.width(),cur.height()),m.row*8+m.col);
+            painter.drawPixmap(QRectF(-cur.width() / 2.0, -cur.height() / 2.0, cur.width(), cur.height()),
+                               pix, QRectF(pix.rect()));
+            badge(painter, QRectF(-cur.width() / 2, -cur.height() / 2, cur.width(), cur.height()),
+                  m.row * 8 + m.col);
             painter.restore();
         }
     }
@@ -409,16 +457,16 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         const qreal x = width() * kGridStart + (m_waveCell.x() + 0.5) * pitch;
         const qreal y = height() * (kGridStart + (m_waveCell.y() + 0.5) * kGridPitch);
         const QString label = m_waveNumber > 1
-            ? QStringLiteral("+%1  Combo %2").arg(m_waveScore).arg(m_waveNumber)
-            : QStringLiteral("+%1").arg(m_waveScore);
+                                  ? QStringLiteral("+%1  Combo %2").arg(m_waveScore).arg(m_waveNumber)
+                                  : QStringLiteral("+%1").arg(m_waveScore);
         QFont font = painter.font();
         font.setBold(true);
         font.setPixelSize(qMax(1, qRound(pitch * 0.32)));
         painter.setFont(font);
         const qreal w = qMin(width() * 0.95, painter.fontMetrics().horizontalAdvance(label) + pitch * 0.35);
         QRectF badge(0, 0, w, pitch * 0.54);
-        badge.moveCenter(QPointF(qBound(w / 2, x, width() - w / 2),
-                                 qMax(pitch * 0.47, y - p * pitch * 0.85)));
+        badge.moveCenter(
+            QPointF(qBound(w / 2, x, width() - w / 2), qMax(pitch * 0.47, y - p * pitch * 0.85)));
         painter.setOpacity(qMin(1.0, 3 * (1 - p)));
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(47, 31, 48, 224));
@@ -510,7 +558,10 @@ void BoardWidget::onSwapFinished()
         return;
     }
     // 玩家交换滑完：数据此时已是交换后的状态，扫描是否形成匹配
-    if (MatchEngine::resolve(*m_model,m_swapAnim.row1*8+m_swapAnim.col1,m_swapAnim.row2*8+m_swapAnim.col2).hits.isEmpty()) {
+    wave = MatchEngine::resolve(*m_model, m_swapAnim.row1 * 8 + m_swapAnim.col1,
+                                m_swapAnim.row2 * 8 + m_swapAnim.col2);
+    if (wave.hits.isEmpty()) {
+        emit rejectedSwap();
         // 无效交换：数据换回去，再播一遍滑动动画让两颗宝石滑回原位
         const int r1 = m_swapAnim.row1, c1 = m_swapAnim.col1;
         const int r2 = m_swapAnim.row2, c2 = m_swapAnim.col2;
@@ -527,11 +578,12 @@ void BoardWidget::onSwapFinished()
 
 void BoardWidget::startClearPhase()
 {
-    wave=MatchEngine::resolve(*m_model,m_cascade?-1:m_swapAnim.row1*8+m_swapAnim.col1,m_cascade?-1:m_swapAnim.row2*8+m_swapAnim.col2);
-    m_clearCells=wave.hits;
-    m_clearProgress=0;
-    m_phase=Phase::Clearing;
-    int baseScore=wave.score;
+    if (m_cascade)
+        wave = MatchEngine::resolve(*m_model);
+    m_clearCells = wave.hits;
+    m_clearProgress = 0;
+    m_phase = Phase::Clearing;
+    int baseScore = wave.score;
     m_waveNumber = m_cascade + 1;
     m_waveScore = ScoreManager::calculateComboScore(baseScore, m_waveNumber);
     m_waveCell = QPointF();
@@ -540,6 +592,11 @@ void BoardWidget::startClearPhase()
     m_waveCell /= qMax(qsizetype(1), m_clearCells.size());
     m_popup->stop();
     m_popup->start();
+    int iceHits = 0;
+    for (auto p : wave.hits)
+        if (m_model->ice[p.row * 8 + p.col])
+            ++iceHits;
+    emit waveEffects(wave.created.size(), wave.activated.size(), iceHits);
     emit scored(m_waveScore);
     m_clearTimeline->setCurrentTime(0);
     m_clearTimeline->start();
@@ -549,7 +606,7 @@ void BoardWidget::startClearPhase()
 void BoardWidget::onClearFinished()
 {
     // 消除动画播完才真正清空数据，再执行重力下落和顶部补充
-    *m_model=wave.after;
+    *m_model = wave.after;
     m_clearCells.clear();
     m_fallMoves = MatchEngine::dropAndRefill(*m_model);
     m_fallMaxDist = 1;
@@ -557,8 +614,9 @@ void BoardWidget::onClearFinished()
         m_fallMaxDist = qMax(m_fallMaxDist, m.row - m.fromRow);
     m_fallProgress = 0.0;
     m_phase = Phase::Falling;
-    // 整条时间轴时长 = 220ms × 最大下落格数；每颗宝石在 paintEvent 里按自己的格数提前落定
-    m_fallTimeline->setDuration((m_swapTimeline->duration()<100?70:180)*int(std::ceil(std::sqrt(m_fallMaxDist))));
+    // 距离越长速度越快，按距离平方根分档。
+    m_fallTimeline->setDuration((m_swapTimeline->duration() < 100 ? 70 : 180) *
+                                int(std::ceil(std::sqrt(m_fallMaxDist))));
     m_fallTimeline->setCurrentTime(0);
     m_fallTimeline->start();
     update();
@@ -575,12 +633,18 @@ void BoardWidget::onFallFinished()
         gap->start(kCascadeGap);
         return;
     }
+    // 达到上限仍有匹配时先稳定，再通知页面结算。
+    if (MatchEngine::hasMatch(*m_model)) {
+        capped = true;
+        startShufflePhase();
+        return;
+    }
     // 本次交换的级联全部结束（盘面稳定）：先通知外部"本回合结束"，由页面判断通关/失败
     // （结算优先于洗牌：若页面判定已结束会调 setInputEnabled(false)，下面的死局检测自然被跳过）
     emit turnFinished();
     // 没到级联上限、输入未被禁用（步数未耗尽且未结算）时做死局检测，
     // 盘面已稳定（无匹配）但没有任何可行交换 → 自动洗牌（不扣步数、不扣分）
-    if (m_inputEnabled && (MatchEngine::hasMatch(*m_model) || !MatchEngine::hasPossibleMove(*m_model))) {
+    if (m_inputEnabled && !MatchEngine::hasPossibleMove(*m_model)) {
         startShufflePhase();
         return;
     }
@@ -597,18 +661,22 @@ void BoardWidget::startShufflePhase()
     for (int row = 0; row < GemBoard::ROWS; ++row) {
         for (int col = 0; col < GemBoard::COLS; ++col) {
             const GemType gem = m_model->at(row, col);
-            if (gem != Empty && !m_model->ice[row*8+col]) {
-                sources[gem+6*int(m_model->power[row*8+col])].push_back({row, col});
+            if (gem != Empty && !m_model->ice[row * 8 + col]) {
+                sources[gem + 6 * int(m_model->power[row * 8 + col])].push_back({row, col});
                 oldCells.push_back({row, col});
             }
         }
     }
-    if(!MatchEngine::shuffle(*m_model)){
-        m_phase=Phase::Idle;
-        if(!manual)m_inputEnabled=false;
-        manual=false;
-        QMessageBox::warning(this,"洗牌失败","未找到可玩布局，已保留原盘。请重新开始。");
-        emit boardIdle();return;
+    if (!MatchEngine::shuffle(*m_model)) {
+        m_phase = Phase::Idle;
+        if (!manual) {
+            m_inputEnabled = false;
+            capped = false;
+        }
+        manual = false;
+        QMessageBox::warning(this, "洗牌失败", "未找到可玩布局，已保留原盘。请重新开始。");
+        emit boardIdle();
+        return;
     }
 
     // 新盘面每个格子的宝石优先从原盘面一颗同色宝石的位置出发（数量守恒时同色一一配对）；
@@ -621,11 +689,15 @@ void BoardWidget::startShufflePhase()
             const GemType gem = m_model->at(row, col);
             if (gem == Empty)
                 continue;
-            if(m_model->ice[row*8+col]){m_shuffleMoves.append({row,col,row,col,1});continue;} if (sources[gem+6*int(m_model->power[row*8+col])].isEmpty()) {
+            if (m_model->ice[row * 8 + col]) {
+                m_shuffleMoves.append({row, col, row, col, 1});
+                continue;
+            }
+            if (sources[gem + 6 * int(m_model->power[row * 8 + col])].isEmpty()) {
                 pendingTargets.push_back({row, col});
                 continue;
             }
-            const CellPos from = sources[gem+6*int(m_model->power[row*8+col])].takeLast();
+            const CellPos from = sources[gem + 6 * int(m_model->power[row * 8 + col])].takeLast();
             used[from.row][from.col] = true;
             const qreal spin = ((row + col) % 2 == 0) ? 1.0 : -1.0;
             m_shuffleMoves.push_back({row, col, from.row, from.col, spin});
@@ -643,7 +715,9 @@ void BoardWidget::startShufflePhase()
         }
     }
     m_shuffleProgress = 0.0;
-    m_phase = Phase::Shuffling; if(manual)emit manualShuffle();
+    m_phase = Phase::Shuffling;
+    if (manual)
+        emit manualShuffle();
     m_shuffleTimeline->setCurrentTime(0);
     m_shuffleTimeline->start();
     update();
@@ -655,7 +729,11 @@ void BoardWidget::onShuffleFinished()
     m_shuffleProgress = 1.0;
     m_phase = Phase::Idle;
     update();
-    if(manual){manual=false;emit turnFinished();} emit boardShuffled();
+    if (manual || capped) {
+        manual = capped = false;
+        emit turnFinished();
+    }
+    emit boardShuffled();
     emit boardIdle();
 }
 
@@ -670,14 +748,18 @@ void BoardWidget::mousePressEvent(QMouseEvent *event)
         return;
 
     int row = -1, col = -1;
-    suggestion={};idle->start();dragging=false;
-    if (!cellAt(event->position(), row, col) || m_model->ice[row*8+col]) {
+    suggestion = {};
+    idle->start();
+    dragging = false;
+    if (!cellAt(event->position(), row, col) || m_model->ice[row * 8 + col]) {
         // 点在网格外（边框/角标）：取消选中
         setSelection(-1, -1);
         return;
     }
 
-    press=event->position();dragging=true; if (m_selRow < 0) {
+    press = event->position();
+    dragging = true;
+    if (m_selRow < 0) {
         // 当前没有选中：选中点到的这颗
         setSelection(row, col);
     } else if (row == m_selRow && col == m_selCol) {
@@ -686,7 +768,7 @@ void BoardWidget::mousePressEvent(QMouseEvent *event)
     } else if (qAbs(row - m_selRow) + qAbs(col - m_selCol) == 1) {
         // 与已选格上下左右相邻：先交换数据（动画期间数据已是最终状态），
         // 再播 200ms 动画让两颗宝石滑到对面格子；滑完在 onSwapFinished 里判断是否形成匹配
-        exchange(m_selRow*8+m_selCol,row*8+col);
+        exchange(m_selRow * 8 + m_selCol, row * 8 + col);
     } else {
         // 这个else中的内容主要是判断你点击第一颗后是不是点击相邻的进行交换
         // 如果你不是点击相邻的自然认为你不是在交换，而是选中一个新的
@@ -694,67 +776,115 @@ void BoardWidget::mousePressEvent(QMouseEvent *event)
     }
 }
 
-void BoardWidget::exchange(int i,int j){
-    dragging=false;
-    if(!allow() || !m_inputEnabled || isBusy() || m_model->ice[i] || m_model->ice[j])return;
-    suggestion={};idle->stop();
-    m_model->swapCells(i/8,i%8,j/8,j%8);
-    setSelection(-1,-1);
-    m_swapRevert=false;
-    startSwapAnimation(i/8,i%8,j/8,j%8);
+void BoardWidget::exchange(int i, int j) {
+    dragging = false;
+    if (!allow() || !m_inputEnabled || isBusy() || m_model->ice[i] || m_model->ice[j])
+        return;
+    suggestion = {};
+    idle->stop();
+    m_model->swapCells(i / 8, i % 8, j / 8, j % 8);
+    setSelection(-1, -1);
+    m_swapRevert = false;
+    startSwapAnimation(i / 8, i % 8, j / 8, j % 8);
 }
-void BoardWidget::mouseMoveEvent(QMouseEvent *e){
-    int r,c;
-    int i=cellAt(e->position(),r,c)?8*r+c:-1;
-    if(i!=hover){hover=i;update();}
+void BoardWidget::mouseMoveEvent(QMouseEvent *e) {
+    int r, c;
+    int i = cellAt(e->position(), r, c) ? 8 * r + c : -1;
+    if (i != hover) {
+        hover = i;
+        update();
+    }
 }
-void BoardWidget::leaveEvent(QEvent*){hover=-1;update();}
-void BoardWidget::mouseReleaseEvent(QMouseEvent *e){
-    if(!dragging || e->button()!=Qt::LeftButton)return;
-    dragging=false;
-    auto delta=e->position()-press;
-    int r,c;
-    if(!cellAt(press,r,c) || delta.manhattanLength()<width()*kGridPitch*.38)return;
-    int i=8*r+c;
-    if(abs(delta.x())>abs(delta.y()))c+=delta.x()>0?1:-1;
-    else r+=delta.y()>0?1:-1;
-    if(r>=0 && c>=0 && r<8 && c<8 && rect().contains(e->pos()))exchange(i,8*r+c);
-    else setSelection(-1,-1);
+void BoardWidget::leaveEvent(QEvent *) {
+    hover = -1;
+    update();
 }
-void BoardWidget::suggest(){
-    if(isBusy() || !m_inputEnabled || !allow())return;
-    suggestion=MatchEngine::hint(*m_model);
-    setSelection(-1,-1);
-    if(suggestion.from>=0)m_pulse->start();
+void BoardWidget::mouseReleaseEvent(QMouseEvent *e) {
+    if (!dragging || e->button() != Qt::LeftButton)
+        return;
+    dragging = false;
+    auto delta = e->position() - press;
+    int r, c;
+    if (!cellAt(press, r, c) || delta.manhattanLength() < width() * kGridPitch * .38)
+        return;
+    int i = 8 * r + c;
+    if (abs(delta.x()) > abs(delta.y()))
+        c += delta.x() > 0 ? 1 : -1;
+    else
+        r += delta.y() > 0 ? 1 : -1;
+    if (r >= 0 && c >= 0 && r < 8 && c < 8 && rect().contains(e->pos()))
+        exchange(i, 8 * r + c);
+    else
+        setSelection(-1, -1);
 }
-void BoardWidget::shuffleNow(){
-    if(isBusy() || !m_inputEnabled || !allow())return;
-    suggestion={};setSelection(-1,-1);manual=true;startShufflePhase();
+void BoardWidget::suggest() {
+    if (isBusy() || !m_inputEnabled || !allow())
+        return;
+    suggestion = MatchEngine::hint(*m_model);
+    setSelection(-1, -1);
+    if (suggestion.from >= 0)
+        m_pulse->start();
 }
-void BoardWidget::badge(QPainter &p,QRectF r,int i){
+void BoardWidget::shuffleNow() {
+    if (isBusy() || !m_inputEnabled || !allow())
+        return;
+    suggestion = {};
+    setSelection(-1, -1);
+    manual = true;
+    startShufflePhase();
+}
+void BoardWidget::badge(QPainter &p, QRectF r, int i) {
     p.save();
-    auto k=m_model->power[i];
-    if(k!=Power::None){
-        auto center=r.center();
-        qreal radius=r.width()*.27;
-        if(m_phase==Phase::Falling && !wave.created.isEmpty())radius*=1+.22*std::sin(kPi*m_fallProgress);p.setBrush(QColor("#302337"));p.setPen(QPen(Qt::white,contrast?3:1.5));
-        p.drawEllipse(center,radius,radius);
-        if(k==Power::Rainbow){
-            for(int n=0;n<6;n++){p.setPen(QPen(paletteGems[n],4));p.drawArc(r.adjusted(13,13,-13,-13),960*n,960);}
-        }else if(k==Power::Bomb){
-            p.setBrush(QColor("#ffbf4f"));p.drawEllipse(center,radius*.55,radius*.55);
-            p.drawLine(center,center+QPointF(6,-8));
-        }else{
-            auto v=k==Power::Row?QPointF(1,0):QPointF(0,1);
-            p.setPen(QPen(Qt::white,3));p.drawLine(center-v*radius,center+v*radius);
+    auto k = m_model->power[i];
+    if (k != Power::None) {
+        auto center = r.center();
+        if (m_phase == Phase::Idle && m_pulse->state() == QTimeLine::Running) {
+            p.setPen(QPen(QColor(255, 240, 163, 130), 2));
+            qreal halo = r.width() * (.35 + .04 * std::sin(2 * kPi * m_pulse->currentValue()));
+            p.drawEllipse(center, halo, halo);
+        }
+        qreal radius = r.width() * .27;
+        if (m_phase == Phase::Falling && !wave.created.isEmpty())
+            radius *= 1 + .22 * std::sin(kPi * m_fallProgress);
+        p.setBrush(QColor("#302337"));
+        p.setPen(QPen(Qt::white, contrast ? 3 : 1.5));
+        p.drawEllipse(center, radius, radius);
+        if (k == Power::Rainbow) {
+            for (int n = 0; n < 6; n++) {
+                p.setPen(QPen(paletteGems[n], radius * .34));
+                p.drawArc(
+                    QRectF(center - QPointF(radius * .7, radius * .7), QSizeF(radius * 1.4, radius * 1.4)),
+                    960 * n, 960);
+            }
+        } else if (k == Power::Bomb) {
+            p.setBrush(QColor("#ffbf4f"));
+            p.drawEllipse(center, radius * .55, radius * .55);
+            p.drawLine(center, center + QPointF(6, -8));
+        } else {
+            auto v = k == Power::Row ? QPointF(1, 0) : QPointF(0, 1);
+            p.setPen(QPen(Qt::white, 3));
+            p.drawLine(center - v * radius, center + v * radius);
         }
     }
-    if(m_model->ice[i]){
-        p.setPen(QPen(QColor(contrast?"#13436a":"#4d99bc"),contrast?3:2));p.setBrush(QColor(165,225,255,98));
-        p.drawRoundedRect(r,5,5);
-        p.setPen(QPen(Qt::white,2));
-        p.drawLine(r.topLeft()+QPointF(4,16),r.topLeft()+QPointF(16,4));
-        p.setBrush(Qt::NoBrush);if(m_model->ice[i]==2)p.drawRoundedRect(r.adjusted(4,4,-4,-4),4,4);
+    if (m_model->ice[i]) {
+        p.setPen(QPen(QColor(contrast ? "#13436a" : "#4d99bc"), contrast ? 3 : 2));
+        p.setBrush(QColor(165, 225, 255, 98));
+        p.drawRoundedRect(r, 5, 5);
+        p.setPen(QPen(Qt::white, 2));
+        p.drawLine(r.topLeft() + QPointF(4, 16), r.topLeft() + QPointF(16, 4));
+        p.setBrush(Qt::NoBrush);
+        if (m_model->ice[i] == 2)
+            p.drawRoundedRect(r.adjusted(4, 4, -4, -4), 4, 4);
     }
     p.restore();
+}
+
+void BoardWidget::hideEvent(QHideEvent *) {
+    idle->stop();
+    m_pulse->stop();
+    dragging = false;
+}
+void BoardWidget::showEvent(QShowEvent *) {
+    if (m_inputEnabled)
+        idle->start();
 }

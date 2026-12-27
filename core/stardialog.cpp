@@ -14,11 +14,9 @@ constexpr qreal kFrameDpr = 2.25;
 constexpr int kCornerRadius = 10; // 与 BasicLayout 卡片圆角一致，遮罩圆角对齐卡片
 constexpr int kConfirmW = 142;    // 与 ConfirmDialog 的确定按钮同尺寸
 constexpr int kConfirmH = 32;
-}
+} // namespace
 
-StarDialog::StarDialog(QWidget *parent)
-    : QWidget(parent)
-{
+StarDialog::StarDialog(QWidget *parent) : QWidget(parent) {
     const char *const paths[3] = {":/ui/result_1star.png", ":/ui/result_2star.png", ":/ui/result_3star.png"};
     for (int i = 0; i < 3; ++i) {
         m_starPix[i].load(QString::fromLatin1(paths[i]));
@@ -67,17 +65,25 @@ StarDialog::StarDialog(QWidget *parent)
 }
 
 void StarDialog::showResult(const QString &title, int stars, int finalScore, int actualScore, int bonus,
-                            const QString &bonusLabel)
-{
-    m_stars=1;
-    auto timer=findChild<QTimer*>("stars");
-    if(!timer){timer=new QTimer(this);timer->setObjectName("stars");}
-    timer->stop();timer->disconnect();
-    connect(timer,&QTimer::timeout,this,[this,timer,stars]{
-        if(!isVisible() || m_stars>=qMin(stars,3)){timer->stop();return;}
-        ++m_stars;update();
+                            const QString &bonusLabel) {
+    m_stars = 1;
+    auto timer = findChild<QTimer *>("stars");
+    if (!timer) {
+        timer = new QTimer(this);
+        timer->setObjectName("stars");
+    }
+    timer->stop();
+    timer->disconnect();
+    connect(timer, &QTimer::timeout, this, [this, timer, stars] {
+        if (!isVisible() || m_stars >= qMin(stars, 3)) {
+            timer->stop();
+            return;
+        }
+        ++m_stars;
+        update();
     });
-    if(stars>1)timer->start(260); // 通关按规则至少 1 星，这里再兜个底
+    if (stars > 1)
+        timer->start(260); // 通关按规则至少 1 星，这里再兜个底
     m_title->setText(title);
     m_scoreValue->setText(QString::number(finalScore));
     m_detail->setText(QStringLiteral("消除得分 %1\n%2 +%3").arg(actualScore).arg(bonusLabel).arg(bonus));
@@ -86,13 +92,11 @@ void StarDialog::showResult(const QString &title, int stars, int finalScore, int
     raise();
 }
 
-QRect StarDialog::frameRect() const
-{
+QRect StarDialog::frameRect() const {
     return QRect((width() - kFrameW) / 2, (height() - kFrameH) / 2, kFrameW, kFrameH);
 }
 
-void StarDialog::updateLayout()
-{
+void StarDialog::updateLayout() {
     QWidget *p = parentWidget();
     if (!p)
         return;
@@ -114,8 +118,7 @@ void StarDialog::updateLayout()
                                     fr.y() + qRound(fr.height() * 0.815), kConfirmW, kConfirmH));
 }
 
-void StarDialog::paintEvent(QPaintEvent *)
-{
+void StarDialog::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     // 半透明黑色遮罩，盖住整张卡片但保留圆角（四角透明不露黑）
@@ -128,15 +131,13 @@ void StarDialog::paintEvent(QPaintEvent *)
     painter.drawPixmap(QRectF(frameRect()), pix, QRectF(pix.rect()));
 }
 
-void StarDialog::showEvent(QShowEvent *event)
-{
+void StarDialog::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
     updateLayout();
     raise(); // 保证盖在页面所有兄弟控件（棋盘、返回按钮）上面
 }
 
-bool StarDialog::eventFilter(QObject *watched, QEvent *event)
-{
+bool StarDialog::eventFilter(QObject *watched, QEvent *event) {
     if (watched == parentWidget() && event->type() == QEvent::Resize && isVisible())
         updateLayout();
     return QWidget::eventFilter(watched, event);

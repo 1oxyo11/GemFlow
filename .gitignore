@@ -12,3 +12,8 @@ cmake-build-*/
 *.obj
 *.exe
 *.autosave
+
+/progress.json
+/game-*.json
+/build-*/
+/out/

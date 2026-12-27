@@ -159,8 +159,9 @@ QPushButton *BasicLayout::makeArtButton(const QString &iconPath, const QSize &si
     btn->setFixedSize(size);
     // 自身样式表覆盖 content 通用 QPushButton 的灰底和 padding。
     // 必须带 QPushButton 选择器：裸声明和伪状态规则混写时 background 不生效，会露出通用灰底
-    btn->setStyleSheet("QPushButton { background: transparent; padding: 0px; }"
-                       "QPushButton:pressed { padding-top: 2px; }");
+    btn->setStyleSheet(
+        "QPushButton { background: transparent; padding: 0px; }"
+        "QPushButton:hover { background: rgba(255,224,156,90); } QPushButton:pressed { padding-top: 2px; }");
     return btn;
 }
 

@@ -30,7 +30,9 @@ Widget::Widget(QWidget *parent)
     this->setAttribute(Qt::WA_TranslucentBackground, true);
 
     // 窗口比卡片大一圈，四周的 kShadowMargin 透明边距用来画阴影
-    this->resize(450 + BasicLayout::kShadowMargin * 2, qMin(800 + BasicLayout::kShadowMargin * 2,QGuiApplication::primaryScreen()->availableGeometry().height()));
+    this->resize(450 + BasicLayout::kShadowMargin * 2,
+                 qMin(800 + BasicLayout::kShadowMargin * 2,
+                      QGuiApplication::primaryScreen()->availableGeometry().height()));
 
     // 去掉 Win11 的 1px 系统边框（Qt 不会覆盖此属性，设一次即可）
     BasicLayout::removeSystemBorder(winId());
@@ -60,15 +62,34 @@ Widget::Widget(QWidget *parent)
     m_stack->addWidget(fnqPage);
     m_stack->addWidget(settingsPage);
     rootLayout->addWidget(m_stack);
-    auto home=[this,startPage]{startPage->refresh();m_stack->setCurrentWidget(startPage);};
-    connect(movesPage,&MovesPage::savedGame,this,home);
-    connect(timedPage,&TimedPage::savedGame,this,home);
-    connect(casualPage,&CasualPage::savedGame,this,home);
-    connect(startPage,&StartPage::resumeClicked,this,[=](int mode){
-        auto s=Session::load(ModeId(mode));if(!s){startPage->refresh();return;}
-        if(mode==0){levelPage->setMode(ProgressStore::Mode::Moves);movesPage->restoreGame(*s);m_stack->setCurrentWidget(movesPage);}
-        if(mode==1){levelPage->setMode(ProgressStore::Mode::Timed);timedPage->restoreGame(*s);m_stack->setCurrentWidget(timedPage);}
-        if(mode==2){casualPage->restoreGame(*s);m_stack->setCurrentWidget(casualPage);}
+    auto home = [this, startPage] {
+        startPage->refresh();
+        m_stack->setCurrentWidget(startPage);
+    };
+    connect(modePage, &ModePage::homeClicked, this, home);
+    connect(movesPage, &MovesPage::savedGame, this, home);
+    connect(timedPage, &TimedPage::savedGame, this, home);
+    connect(casualPage, &CasualPage::savedGame, this, home);
+    connect(startPage, &StartPage::resumeClicked, this, [=](int mode) {
+        auto s = Session::load(ModeId(mode));
+        if (!s) {
+            startPage->refresh();
+            return;
+        }
+        if (mode == 0) {
+            levelPage->setMode(ProgressStore::Mode::Moves);
+            movesPage->restoreGame(*s);
+            m_stack->setCurrentWidget(movesPage);
+        }
+        if (mode == 1) {
+            levelPage->setMode(ProgressStore::Mode::Timed);
+            timedPage->restoreGame(*s);
+            m_stack->setCurrentWidget(timedPage);
+        }
+        if (mode == 2) {
+            casualPage->restoreGame(*s);
+            m_stack->setCurrentWidget(casualPage);
+        }
     });
 
     // 页面跳转：StartPage 点击开始游戏 → ModePage
@@ -126,7 +147,7 @@ Widget::Widget(QWidget *parent)
     connect(casualPage, &CasualPage::backClicked, this, [this, modePage](){
         m_stack->setCurrentWidget(modePage); // 休闲模式没有选关页，退出直接回模式选择
     });
-    connect(settingsPage, &SettingsPage::backClicked, this, [this, startPage](){
+    connect(settingsPage, &SettingsPage::backClicked, this, [this, startPage]() {
         startPage->refresh();
         m_stack->setCurrentWidget(startPage);
     });

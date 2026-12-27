@@ -32,6 +32,6 @@ private:
     void refreshLevels(); // 按 ProgressStore 当前模式的解锁状态逐个刷新圆盘（锁头 <-> 数字圆盘）
 
     ProgressStore::Mode m_mode = ProgressStore::Mode::Moves; // 当前模式，默认步数模式
-    QVector<LevelButton *> m_levelButtons; // 12 个关卡圆盘按钮，下标 0~11 对应第 1~6 关
+    QVector<LevelButton *> m_levelButtons;                   // 12 个关卡圆盘按钮，下标 0~11 对应第 1~6 关
 };
 #endif // LEVELPAGE_H

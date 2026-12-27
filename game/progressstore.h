@@ -28,7 +28,8 @@ public:
 
     static bool isCleared(Mode mode, int level);   // 第 level 关是否已通关
     static bool isUnlocked(Mode mode, int level);  // 第 level 关是否可选（第 1 关恒解锁，其余要同模式前一关已通关）
-    static void markCleared(Mode mode, int level, int stars, int finalScore); // 记录通关（同一关保留更高的星数与最高分）并立刻写盘
+    static bool markCleared(Mode mode, int level, int stars,
+                            int finalScore); // 记录通关（同一关保留更高的星数与最高分）并立刻写盘
     static void reload();             // 丢弃内存缓存，重新从 progress.json 读取
     static QString filePath();        // progress.json 完整路径（exe 同目录）
 };

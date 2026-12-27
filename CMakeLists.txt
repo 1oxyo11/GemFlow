@@ -71,6 +71,7 @@ target_include_directories(GemFlow
         ${CMAKE_CURRENT_SOURCE_DIR}/game
 )
 
+target_compile_features(GemFlow PRIVATE cxx_std_17)
 target_link_libraries(GemFlow
     PRIVATE
         Qt::Core

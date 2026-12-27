@@ -19,13 +19,14 @@ StartPage::StartPage(QWidget *parent)
     connect(start, &QPushButton::clicked, this, &StartPage::startClicked);
 
     QPushButton* settings = new QPushButton();
-    settings->setFixedSize(32,32);
+    settings->setFixedSize(102, 36);
+    settings->setText("设置");
     settings->setCursor(Qt::PointingHandCursor);
     settings->setIcon(QIcon(":/icons/settings.png"));
     settings->setIconSize(QSize(32,32));
     // 自身样式表优先于 content 的通用 QPushButton 规则。
     // padding 必须清零：content 里 QPushButton 的 padding: 8px 18px 会把 32px 按钮的内容区挤成负数，图标不显示
-    settings->setStyleSheet("background: transparent; padding: 0px;");
+    settings->setStyleSheet("background:#fff9ec; padding:0px;");
     connect(settings, &QPushButton::clicked, this, &StartPage::settingsClicked);
 
     m_contentLayout->addStretch();
@@ -33,22 +34,28 @@ StartPage::StartPage(QWidget *parent)
     m_contentLayout->addStretch();
     m_contentLayout->addWidget(start, 0, Qt::AlignHCenter);
     m_contentLayout->addStretch();
-    auto resume=new QPushButton("继续游戏");
+    auto resume = new QPushButton("继续游戏");
     resume->setObjectName("resume");
-    m_contentLayout->insertWidget(4,resume,0,Qt::AlignHCenter);
-    connect(resume,&QPushButton::clicked,this,[this,resume]{
+    resume->setStyleSheet(
+        "QPushButton{background:#fff9ec;border:1px solid #997f64;color:#382728;padding:7px 30px} "
+        "QPushButton:disabled{color:#857c72;background:#eee9df} QPushButton:hover{background:#ffe7ab}");
+    m_contentLayout->insertWidget(4, resume, 0, Qt::AlignHCenter);
+    connect(resume, &QPushButton::clicked, this, [this, resume] {
         QMenu menu;
-        for(int i=0;i<3;i++)if(auto s=Session::load(ModeId(i))){
-            auto text=QStringList{"步数","限时","休闲"}[i];
-            menu.addAction(text+QString("  %1 分").arg(s->score),this,[this,i]{emit resumeClicked(i);});
-        }
-        menu.exec(resume->mapToGlobal(QPoint(0,resume->height())));
+        for (int i = 0; i < 3; i++)
+            if (auto s = Session::load(ModeId(i))) {
+                auto text = QStringList{"步数", "限时", "休闲"}[i];
+                menu.addAction(text + QString("  %1 分").arg(s->score), this,
+                               [this, i] { emit resumeClicked(i); });
+            }
+        menu.exec(resume->mapToGlobal(QPoint(0, resume->height())));
     });
     refresh();
     m_contentLayout->addWidget(settings);
 }
 
-void StartPage::refresh(){
-    auto resume=findChild<QPushButton*>("resume");
-    resume->setEnabled(Session::load(ModeId::Moves)||Session::load(ModeId::Timed)||Session::load(ModeId::Casual));
+void StartPage::refresh() {
+    auto resume = findChild<QPushButton *>("resume");
+    resume->setEnabled(Session::load(ModeId::Moves) || Session::load(ModeId::Timed) ||
+                       Session::load(ModeId::Casual));
 }

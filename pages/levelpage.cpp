@@ -13,7 +13,7 @@
 #include <QVBoxLayout>
 
 namespace {
-constexpr int kLevelCount = 6;     // 总共 6 关，3 列 × 2 行
+constexpr int kLevelCount = 6; // 总共 6 关，3 列 × 2 行
 constexpr int kColumns = 3;
 constexpr int kButtonSize = 108;    // 关卡圆盘逻辑边长，素材按 3 倍密度存成 324x324
 }

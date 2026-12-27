@@ -14,7 +14,7 @@ public:
     explicit StartPage(QWidget *parent = nullptr);
 
     void refresh();
-signals:
+  signals:
     void resumeClicked(int mode);
     void startClicked();
     void settingsClicked();

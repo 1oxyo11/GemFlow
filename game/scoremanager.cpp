@@ -14,7 +14,7 @@ struct LevelRule
 {
     int targetScore = 0;
     int moves = 0;
-    int seconds=0;
+    int seconds = 0;
     QJsonArray ice, powers;
 };
 
@@ -90,7 +90,8 @@ void applyJson(const QJsonObject &root, ScoringConfig &cfg)
             const QJsonObject o = levels[i].toObject();
             const LevelRule fallback = i < cfg.levels.size() ? cfg.levels[i] : cfg.levels.last();
             parsed.push_back({readInt(o, "targetScore", fallback.targetScore),
-                              readInt(o, "moves", fallback.moves),readInt(o,"seconds",cfg.timedSeconds),o["ice"].toArray(),o["powers"].toArray()});
+                              readInt(o, "moves", fallback.moves), readInt(o, "seconds", cfg.timedSeconds),
+                              o["ice"].toArray(), o["powers"].toArray()});
         }
         if (!parsed.isEmpty())
             cfg.levels = parsed;
@@ -270,10 +271,9 @@ int ScoreManager::movesForLevel(int level)
 }
 
 // 作用：限时模式每局的总秒数（配置 timed.seconds，默认 120）。
-int ScoreManager::timedSeconds(int level)
-{
-    int seconds=config().levels.at(levelIndex(level)).seconds;
-    return seconds>0?seconds:config().timedSeconds;
+int ScoreManager::timedSeconds(int level) {
+    int seconds = config().levels.at(levelIndex(level)).seconds;
+    return seconds > 0 ? seconds : config().timedSeconds;
 }
 
 // 作用：限时模式某关的目标分 = 步数模式目标分 × timed.targetScale（默认 0.85，即下调 15%）。
@@ -314,16 +314,26 @@ SettleResult ScoreManager::settleTimed(int actualScore, int remainingSeconds, in
     return result;
 }
 
-void ScoreManager::setup(GemBoard &b,int level){
-    auto rule=config().levels.at(levelIndex(level));
-    b.generate();
-    for(auto item:rule.ice){
-        auto pair=item.toArray();int i=pair.at(0).toInt(-1);
-        if(i>=0 && i<64)b.ice[i]=qBound(0,pair.at(1).toInt(),2);
+void ScoreManager::setup(GemBoard &b, int level, unsigned seed) {
+    auto rule = config().levels.at(levelIndex(level));
+    b.generate(seed);
+    for (auto item : rule.ice) {
+        auto pair = item.toArray();
+        int i = pair.at(0).toInt(-1);
+        if (i >= 0 && i < 64)
+            b.ice[i] = qBound(0, pair.at(1).toInt(), 2);
     }
-    for(auto item:rule.powers){
-        auto pair=item.toArray();int i=pair.at(0).toInt(-1);
-        if(i>=0 && i<64 && !b.ice[i])b.power[i]=Power(qBound(0,pair.at(1).toInt(),4));
+    for (auto item : rule.powers) {
+        auto pair = item.toArray();
+        int i = pair.at(0).toInt(-1);
+        if (i >= 0 && i < 64 && !b.ice[i])
+            b.power[i] = Power(qBound(0, pair.at(1).toInt(), 4));
     }
-    if(!MatchEngine::hasPossibleMove(b) && !MatchEngine::shuffle(b))b.generate();
+    if (!MatchEngine::hasPossibleMove(b) && !MatchEngine::shuffle(b))
+        b.generate();
+}
+
+int ScoreManager::threshold(int target, int stars) {
+    auto &cfg = config();
+    return qCeil(target * (stars == 3 ? cfg.star3 : stars == 2 ? cfg.star2 : cfg.star1));
 }

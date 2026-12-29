@@ -74,15 +74,15 @@ int main(int argc, char **argv) {
             b.power[26] = a;
             b.power[27] = d;
             auto w = E::resolve(b, 26, 27);
+            if (a != P::Rainbow && d != P::Rainbow) {
+                CHECK(w.hits.isEmpty());
+                continue;
+            }
             QSet<int> unique;
             for (auto cell : w.hits)
                 unique.insert(cell.row * 8 + cell.col);
             CHECK(unique.size() == w.hits.size() && w.score == 300 + 50 * unique.size());
-            if (a != P::Rainbow && d != P::Rainbow)
-                CHECK(unique.size() == (a == P::Bomb && d == P::Bomb   ? 25
-                                        : a == P::Bomb || d == P::Bomb ? 39
-                                                                       : 15));
-            else if (a == d)
+            if (a == d)
                 CHECK(unique.size() == 64);
             else {
                 int other = a == P::Rainbow ? 27 : 26;
@@ -93,11 +93,12 @@ int main(int argc, char **argv) {
             }
         }
     b = latin();
-    b.power[0] = P::Row;
-    b.power[1] = P::Column;
+    b.put(0, Red, P::Row);
+    b.put(1, Red, P::Column);
+    b.put(2, Red);
     b.power[9] = P::Bomb;
     b.power[10] = P::Row;
-    CHECK(E::resolve(b, 0, 1).activated.size() == 4);
+    CHECK(E::resolve(b).activated.size() == 4);
     for (int &ice : b.ice)
         ice = 1;
     CHECK(E::resolve(b, 0, 1).hits.isEmpty());

@@ -338,21 +338,6 @@ void BoardWidget::paintEvent(QPaintEvent *event)
         painter.save();
         painter.setOpacity(std::sin(kPi * m_clearProgress));
         painter.setPen(QPen(QColor("#fff4ac"), 4));
-        if (wave.crossCenter >= 0) {
-            int row = wave.crossCenter / 8, col = wave.crossCenter % 8;
-            for (int d = -wave.crossRadius; d <= wave.crossRadius; d++) {
-                auto p = cellRect(row + d, col + d).center();
-                if (row + d >= 0 && row + d < 8)
-                    painter.drawLine(QPointF(0, p.y()), QPointF(width(), p.y()));
-                if (col + d >= 0 && col + d < 8)
-                    painter.drawLine(QPointF(p.x(), 0), QPointF(p.x(), height()));
-            }
-        }
-        if (wave.largeBomb >= 0) {
-            auto r = cellRect(wave.largeBomb / 8, wave.largeBomb % 8);
-            qreal radius = r.width() * 2.6 * m_clearProgress;
-            painter.drawEllipse(r.center(), radius, radius);
-        }
         for (int i : wave.activated) {
             auto r = cellRect(i / 8, i % 8);
             auto center = r.center();

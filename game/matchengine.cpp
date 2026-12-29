@@ -143,9 +143,8 @@ Wave MatchEngine::resolve(const GemBoard &b, int from, int to) {
                  b.color(to) == Empty))
         return w;
     P a = pair ? b.power[from] : P::None, d = pair ? b.power[to] : P::None;
-    bool combo = a != P::None && d != P::None;
     bool rainbow = a == P::Rainbow || d == P::Rainbow;
-    bool direct = combo || rainbow;
+    bool combo = rainbow && a != P::None && d != P::None;
     auto hit = [&](int i) {
         if (!seen[i] && b.color(i) != Empty) {
             seen[i] = true;
@@ -168,7 +167,7 @@ Wave MatchEngine::resolve(const GemBoard &b, int from, int to) {
                 rank = priority;
             }
         }
-        if (group.size() < 4 || anchor < 0 || direct)
+        if (group.size() < 4 || anchor < 0 || rainbow)
             continue;
         // 交叉组优先生成炸弹。级联四连沿匹配方向。
         P kind = (!horizontal && !vertical)                 ? P::Bomb
@@ -179,32 +178,22 @@ Wave MatchEngine::resolve(const GemBoard &b, int from, int to) {
         w.after.power[anchor] = kind;
         w.created.append(anchor);
     }
-    auto area = [&](int center, int radius, bool cross) {
+    auto bombArea = [&](int center) {
         for (int i = 0; i < 64; i++) {
-            bool x = abs(i % 8 - center % 8) <= radius, y = abs(i / 8 - center / 8) <= radius;
-            if (cross ? (x || y) : (x && y))
+            if (abs(i % 8 - center % 8) <= 1 && abs(i / 8 - center / 8) <= 1)
                 hit(i);
         }
     };
-    if (direct) {
+    if (rainbow) {
         hit(from);
         hit(to);
         if (combo)
             w.score += ScoreManager::calculateSpecialComboBonus();
-        if (rainbow) {
-            w.effects[a == P::Rainbow ? from : to] = P::Rainbow;
-            int other = a == P::Rainbow ? to : from;
-            for (int i = 0; i < 64; i++)
-                if (b.power[other] == P::Rainbow || b.color(i) == b.color(other))
-                    hit(i);
-        } else if (a == P::Bomb && d == P::Bomb) {
-            w.largeBomb = to;
-            area(to, 2, false);
-        } else {
-            w.crossCenter = to;
-            w.crossRadius = a == P::Bomb || d == P::Bomb ? 1 : 0;
-            area(to, w.crossRadius, true);
-        }
+        w.effects[a == P::Rainbow ? from : to] = P::Rainbow;
+        int other = a == P::Rainbow ? to : from;
+        for (int i = 0; i < 64; i++)
+            if (b.power[other] == P::Rainbow || b.color(i) == b.color(other))
+                hit(i);
     }
     // 入队即标记。先传播旧属性，再提交破冰和清除，避免新生成物同轮触发。
     int extras = 0;
@@ -220,24 +209,24 @@ Wave MatchEngine::resolve(const GemBoard &b, int from, int to) {
             ++extras;
         w.after.put(i, Empty);
         P kind = b.power[i];
-        if (direct && (i == from || i == to)) {
+        if (rainbow && (i == from || i == to)) {
             if (kind != P::None)
                 w.activated.append(i);
-            if (!rainbow || kind == P::Rainbow)
+            if (kind == P::Rainbow)
                 continue;
         }
-        if (combo && rainbow && kind == P::None) {
+        if (combo && kind == P::None) {
             int other = a == P::Rainbow ? to : from;
             if (b.power[other] != P::Rainbow && b.color(i) == b.color(other))
                 kind = b.power[other];
         }
         if (kind == P::None)
             continue;
-        if (!(direct && (i == from || i == to)))
+        if (!(rainbow && (i == from || i == to)))
             w.activated.append(i);
         w.effects[i] = kind;
         if (kind == P::Bomb)
-            area(i, 1, false);
+            bombArea(i);
         else
             for (int j = 0; j < 64; j++) {
                 if (kind == P::Row      ? i / 8 == j / 8

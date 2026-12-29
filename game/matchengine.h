@@ -25,9 +25,8 @@ struct Wave {
     GemBoard after;
     QVector<CellPos> hits;
     QVector<int> activated, created;
-    // 记录实际传播的效果，包括彩虹转换与组合覆盖，绘制时无需猜测。
+    // 记录实际传播的效果（含彩虹转换），绘制时无需猜测。
     Power effects[64]{};
-    int crossCenter = -1, crossRadius = 0, largeBomb = -1;
     int score = 0;
 };
 struct Move {
@@ -43,7 +42,7 @@ class MatchEngine {
     static bool hasMatch(const GemBoard &board);
 
     // 死局检测：是否还存在至少一步能形成匹配的相邻交换（只试向右/向下，覆盖全部相邻对；
-    // 判定复用 resolve，包含无需三连的特殊交换）
+    // 判定复用 resolve，包含无需三连的彩虹交换）
     static Wave resolve(const GemBoard &swapped, int from = -1, int to = -1);
     static Move hint(const GemBoard &board, bool first = false);
     static bool hasPossibleMove(const GemBoard &board);
